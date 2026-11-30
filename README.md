@@ -14,7 +14,7 @@
 |---|---|---|
 | 画面 | Vite + React + TypeScript（PWA） | `src/` |
 | DB・ログイン・画像保存 | Supabase（Postgres / Googleログイン / Storage） | `supabase/migrations/` |
-| 配信 | Cloudflare（Workers の静的アセット、または Pages） | `wrangler.jsonc` |
+| 配信 | Vercel（`vercel.json`）。Cloudflare でも公開できる（`wrangler.jsonc`） | 公開先にはデータを置かないので、後から移せる |
 | 通知 | Discord Webhook（幹部の会計チャンネル） | DB の `pg_net` から送信 |
 | 領収書の読み取り | 画像はブラウザ内のOCR（tesseract.js）、PDFは中の文字を直接取り出す | 無料・外部送信なし。結果は必ず人が確認する |
 
@@ -123,7 +123,11 @@ insert into private.config (key, value) values
 
 通知されるのは次のときです：新しい申請、差し戻し後の再提出、領収書の提出、承認待ちの滞留（毎日9時、同じ件は2回まで）、援助金の学校への提出期限が7日以内になったとき。部員への通知はアプリのホーム画面（「いまやること」）で行います。
 
-### 4. Cloudflare で公開
+### 4. 公開（Vercel、または Cloudflare）
+
+Vercel の場合：プロジェクトを GitHub のリポジトリにつなぎ、環境変数 `VITE_SUPABASE_URL` と `VITE_SUPABASE_ANON_KEY` を設定します（設定は `vercel.json` にあります）。
+
+Cloudflare の場合：
 
 GitHub のリポジトリを Cloudflare につなぐと、push のたびに自動でビルド・公開されます。
 
