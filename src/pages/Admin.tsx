@@ -223,6 +223,7 @@ function Members() {
   const list = useAsync(() => api.members(), [])
   const settings = useAsync(() => api.settings(), [])
   const [nm, setNm] = useState({ name: '', email: '', grade: '' })
+  const [edit, setEdit] = useState<{ id: string; name: string; grade: string } | null>(null)
   if (list.error) return <ErrorBox message={list.error} onRetry={list.reload} />
   if (!list.data) return <Loading />
   const save = async (fn: () => Promise<unknown>, msg: string) => {
@@ -244,7 +245,20 @@ function Members() {
       <h3>部員 {list.data.filter((m) => m.active).length}人</h3>
       {list.data.map((m) => (
         <div className="mrow" key={m.id} style={m.active ? undefined : { opacity: 0.5 }}>
-          <span><b>{m.name}</b>{m.grade ? `（${m.grade}）` : ''}{!m.user_id && <small>　未ログイン</small>}</span>
+          {edit?.id === m.id ? (
+            <div style={{ gridColumn: '1/-1' }}>
+              <label className="fld" style={{ marginTop: 0 }}><span>名前</span><input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
+              <label className="fld"><span>学年（任意）</span><input value={edit.grade} onChange={(e) => setEdit({ ...edit, grade: e.target.value })} /></label>
+              <div className="two" style={{ marginTop: 8 }}>
+                <button className="ghost" onClick={() => setEdit(null)}>やめる</button>
+                <button className="ghost" disabled={!edit.name.trim()} onClick={() =>
+                  save(() => api.updateMember(m.id, { name: edit.name.trim(), grade: edit.grade.trim() || null }).then(() => setEdit(null)), '保存しました')}>保存する</button>
+              </div>
+            </div>
+          ) : (
+            <span><b>{m.name}</b>{m.grade ? `（${m.grade}）` : ''}{!m.user_id && <small>　未ログイン</small>}
+              {me.isPresident && <button className="lnk" style={{ display: 'inline', padding: '0 0 0 8px' }} onClick={() => setEdit({ id: m.id, name: m.name, grade: m.grade ?? '' })}>名前を直す</button>}</span>
+          )}
           {me.isPresident && m.id !== me.id
             ? <button className="lnk" style={{ padding: 0 }} onClick={() => save(() => api.updateMember(m.id, { active: !m.active }), m.active ? '無効にしました' : '有効にしました')}>{m.active ? '無効にする' : '有効にする'}</button>
             : <span />}
@@ -252,7 +266,7 @@ function Members() {
           <div className="roles">
             {(Object.keys(ROLE_LABEL) as Role[]).map((role) => (
               <label key={role}>
-                <input type="checkbox" checked={m.roles.includes(role)} disabled={!me.isPresident}
+                <input type="checkbox" checked={m.roles.includes(role)} disabled={!me.isPresident || (m.id === me.id && role === 'president')}
                   onChange={(e) => save(() => api.updateMember(m.id, { roles: e.target.checked ? [...m.roles, role] : m.roles.filter((x) => x !== role) }), 'ロールを変更しました')} />
                 {ROLE_LABEL[role]}
               </label>
