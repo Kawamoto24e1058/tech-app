@@ -1,0 +1,237 @@
+-- 会計v1 のDBテスト。scripts/test-db.sh から実行する
+\set ON_ERROR_STOP 1
+\set QUIET 1
+set client_min_messages = notice;
+
+-- ---------- テスト用ヘルパー ----------
+create schema tst;
+grant usage on schema tst to authenticated;
+create table tst.ids (k text primary key, v uuid);
+grant all on tst.ids to authenticated;
+
+create function tst.login(p_email text) returns void language plpgsql as $$
+declare v uuid;
+begin
+  select id into v from auth.users where email = p_email;
+  perform set_config('request.jwt.claim.sub', coalesce(v::text, ''), false);
+  perform set_config('request.jwt.claims', json_build_object('sub', v, 'email', p_email)::text, false);
+end $$;
+
+create function tst.ok(p_cond boolean, p_label text) returns void language plpgsql as $$
+begin
+  if p_cond is not true then raise exception 'NG: %', p_label; end if;
+  raise notice 'OK: %', p_label;
+end $$;
+
+create function tst.err(p_sql text, p_like text, p_label text) returns void language plpgsql as $$
+begin
+  begin
+    execute p_sql;
+  exception when others then
+    if sqlerrm like p_like then raise notice 'OK: % (%)', p_label, sqlerrm; return; end if;
+    raise exception 'NG: % → 想定外のエラー: %', p_label, sqlerrm;
+  end;
+  raise exception 'NG: % → エラーになるはずが成功した', p_label;
+end $$;
+
+create function tst.id(p_k text) returns uuid language sql as $$ select v from tst.ids where k = p_k $$;
+create function tst.put(p_k text, p_v uuid) returns void language sql as $$
+  insert into tst.ids values (p_k, p_v) on conflict (k) do update set v = excluded.v
+$$;
+grant execute on all functions in schema tst to authenticated;
+
+\set as_president   'reset role; select tst.login(''pres@ex.jp''); set role authenticated;'
+\set as_treasurer   'reset role; select tst.login(''treas@ex.jp''); set role authenticated;'
+\set as_officer     'reset role; select tst.login(''officer@ex.jp''); set role authenticated;'
+\set as_a           'reset role; select tst.login(''a@ex.jp''); set role authenticated;'
+\set as_b           'reset role; select tst.login(''b@ex.jp''); set role authenticated;'
+\set as_stranger    'reset role; select tst.login(''stranger@ex.jp''); set role authenticated;'
+\set as_admin       'reset role;'
+
+\o /dev/null
+
+-- ---------- 準備（管理者） ----------
+insert into auth.users values
+  ('00000000-0000-0000-0000-000000000001', 'pres@ex.jp'),
+  ('00000000-0000-0000-0000-000000000002', 'treas@ex.jp'),
+  ('00000000-0000-0000-0000-000000000003', 'officer@ex.jp'),
+  ('00000000-0000-0000-0000-000000000004', 'a@ex.jp'),
+  ('00000000-0000-0000-0000-000000000005', 'b@ex.jp'),
+  ('00000000-0000-0000-0000-000000000006', 'stranger@ex.jp');
+insert into public.members (user_id, email, name, roles) values
+  ('00000000-0000-0000-0000-000000000001', 'pres@ex.jp', '高橋', '{officer,president}'),
+  ('00000000-0000-0000-0000-000000000002', 'treas@ex.jp', '佐藤', '{officer,treasurer}'),
+  ('00000000-0000-0000-0000-000000000003', 'officer@ex.jp', '伊藤', '{officer}'),
+  (null, 'A@ex.jp', '山田', '{}'),
+  ('00000000-0000-0000-0000-000000000005', 'b@ex.jp', '田中', '{}');
+with f as (insert into public.funds (name, kind, fiscal_year) values ('援助金 2026', 'subsidy', 2026) returning id)
+select tst.put('subsidy', id) from f;
+with f as (insert into public.funds (name, kind, fiscal_year) values ('部費 2026', 'club_fee', 2026) returning id)
+select tst.put('club', id) from f;
+select tst.put('cat_equip', id) from public.categories where name = '備品';
+select tst.put('cat_travel', id) from public.categories where name = '交通費';
+select tst.put('cat_meeting', id) from public.categories where name = '会合費';
+
+\echo '--- ログインと名簿'
+:as_a
+select tst.ok((select count(*) from public.link_member()) = 1, '大文字小文字が違うメールでも名簿と紐づく');
+select tst.ok(public.current_member_id() is not null, '紐づけ後は部員として扱われる');
+select tst.ok((select count(*) from public.members) = 1, '部員は名簿の自分の行だけ見える');
+select tst.ok((select count(*) from public.list_member_names()) = 5, '部員同士の名前一覧は取れる');
+:as_stranger
+select tst.ok((select count(*) from public.link_member()) = 0, '名簿にない人は紐づかない');
+select tst.err($$select public.submit_request('reimburse', 'x', 100)$$, '%名簿に登録%', '名簿にない人は申請できない');
+:as_admin
+select tst.ok(public.hook_before_user_created('{"user":{"email":"nobody@ex.jp"}}') ? 'error', '登録フック: 名簿にないメールは拒否');
+select tst.ok(public.hook_before_user_created('{"user":{"email":"b@ex.jp"}}') = '{}'::jsonb, '登録フック: 名簿のメールは許可');
+
+\echo '--- 入金と残高'
+:as_treasurer
+select public.record_income(tst.id('subsidy'), 80000, '前期 援助金');
+select public.record_income(tst.id('club'), 120000, '前期 部費');
+select tst.ok((select available from public.fund_balances where id = tst.id('subsidy')) = 80000, '援助金の使える残高 80000');
+:as_a
+select tst.ok((select count(*) from public.fund_balances) = 0, '部員は残高を見られない');
+select tst.ok((select count(*) from public.fund_ledger) = 0, '部員は台帳を見られない');
+select tst.err($$select public.record_income(tst.id('club'), 100, 'x')$$, '%会計担当か部長%', '部員は入金を記録できない');
+
+\echo '--- 立替精算: 申請→承認→現金→受け取り'
+:as_a
+select tst.put('r1', public.submit_request('reimburse', '大会の電車代', 1280, 'JR', current_date, tst.id('cat_travel'),
+  jsonb_build_object('kind', 'paper', 'amount', 1280, 'file_path', public.current_member_id()::text || '/r1.jpg')));
+select tst.err($$insert into public.requests (applicant_id, type, title, amount_requested) values (public.current_member_id(), 'reimburse', 'x', 1)$$,
+  '%permission denied%', 'テーブルへの直接書き込みは拒否');
+select tst.err($$update public.requests set status = 'approved'$$, '%permission denied%', '状態の直接変更は拒否');
+select tst.err($$select public.approve_request(tst.id('r1'), '[]')$$, '%会計担当か部長%', '部員は承認できない');
+select tst.err($$select public.submit_request('reimburse', 'x', 100, null, null, null, '{"kind":"paper","file_path":"someone/x.jpg"}')$$,
+  '%保存先が不正%', '他人のフォルダの画像は添付できない');
+:as_b
+select tst.ok((select count(*) from public.requests where id = tst.id('r1')) = 0, '他の部員の申請は見えない');
+:as_officer
+select tst.ok((select count(*) from public.requests where id = tst.id('r1')) = 1, '幹部は全員の申請が見える');
+select tst.err($$select public.approve_request(tst.id('r1'), '[]')$$, '%会計担当か部長%', '会計担当でない幹部は承認できない');
+:as_treasurer
+select tst.err(format($$select public.approve_request(%L, %L)$$, tst.id('r1'),
+  jsonb_build_array(jsonb_build_object('fund_id', tst.id('subsidy'), 'amount', 1000))), '%一致しません%', '割り当ての合計が申請額と違うと承認できない');
+select public.approve_request(tst.id('r1'), jsonb_build_array(jsonb_build_object('fund_id', tst.id('subsidy'), 'amount', 1280)));
+select tst.ok((select reserved from public.fund_balances where id = tst.id('subsidy')) = 1280, '承認すると援助金に1280円の予約');
+select tst.ok((select available from public.fund_balances where id = tst.id('subsidy')) = 78720, '使える残高 = 入金 - 支出 - 予約');
+select tst.ok(public.hand_cash(tst.id('r1'), '000000') = 'expired', 'コードが未発行なら渡せない');
+:as_a
+create temp table c1 as select * from public.issue_handover_code(tst.id('r1'));
+:as_treasurer
+select tst.ok(public.hand_cash(tst.id('r1'), 'xxxxxx') = 'invalid_code', '違うコードでは渡せない');
+reset role;
+select tst.ok((select attempts from private.handover_codes where request_id = tst.id('r1')) = 1, '失敗した試行回数が記録される');
+:as_treasurer
+select tst.ok(public.hand_cash(tst.id('r1'), (select code from c1), true) = 'ok', '正しいコードで現金を渡せる');
+:as_a
+select public.confirm_received(tst.id('r1'));
+select tst.ok((select status from public.requests where id = tst.id('r1')) = 'settled', '立替は受け取り確認で精算完了');
+:as_treasurer
+select tst.ok((select spent from public.fund_balances where id = tst.id('subsidy')) = 1280
+          and (select reserved from public.fund_balances where id = tst.id('subsidy')) = 0, '予約が支出に変わる');
+select tst.ok((select original_received_at is not null from public.receipts where request_id = tst.id('r1')), '現金渡しの時に原本の受領を記録');
+
+\echo '--- 自己承認の禁止'
+:as_treasurer
+select tst.put('r_own', public.submit_request('reimburse', '新歓の飲み物', 2160, 'コンビニ', current_date, tst.id('cat_meeting'),
+  '{"kind":"paper","amount":2160}'));
+select tst.err(format($$select public.approve_request(%L, %L)$$, tst.id('r_own'),
+  jsonb_build_array(jsonb_build_object('fund_id', tst.id('club'), 'amount', 2160))), '%自分の申請%', '会計担当は自分の申請を承認できない');
+reset role;
+select tst.err(format($$update public.requests set approved_by = applicant_id where id = %L$$, tst.id('r_own')),
+  '%no_self_approval%', 'CHECK制約でも自己承認を防ぐ');
+:as_president
+select tst.err(format($$select public.approve_request(%L, %L)$$, tst.id('r_own'),
+  jsonb_build_array(jsonb_build_object('fund_id', tst.id('subsidy'), 'amount', 2160))), '%対象外%', '会合費を援助金で出すには理由が必要');
+select public.approve_request(tst.id('r_own'), jsonb_build_array(jsonb_build_object('fund_id', tst.id('club'), 'amount', 2160)));
+select tst.ok((select approved_by from public.requests where id = tst.id('r_own')) = public.current_member_id(), '部長が代わりに承認できる');
+
+\echo '--- 承認の取り消し・差し戻し・残高不足'
+:as_a
+select tst.put('r_big', public.submit_request('advance', '3Dプリンタ', 100000, null, null, tst.id('cat_equip')));
+select tst.put('r_back', public.submit_request('reimburse', '領収書なし', 500, null, null, tst.id('cat_equip')));
+:as_treasurer
+select tst.err(format($$select public.approve_request(%L, %L)$$, tst.id('r_big'),
+  jsonb_build_array(jsonb_build_object('fund_id', tst.id('subsidy'), 'amount', 100000))), '%残高%足りません%', '残高を超える承認はできない');
+select tst.err(format($$select public.approve_request(%L, %L)$$, tst.id('r_back'),
+  jsonb_build_array(jsonb_build_object('fund_id', tst.id('club'), 'amount', 500))), '%領収書の添付%', '立替は領収書がないと承認できない');
+select tst.err(format($$select public.decide_request(%L, 'returned', '  ')$$, tst.id('r_back')), '%理由%', '差し戻しには理由が必要');
+select public.decide_request(tst.id('r_back'), 'returned', '領収書を添付してください');
+select public.approve_request(tst.id('r_big'), jsonb_build_array(
+  jsonb_build_object('fund_id', tst.id('subsidy'), 'amount', 50000), jsonb_build_object('fund_id', tst.id('club'), 'amount', 50000)));
+select public.undo_approval(tst.id('r_big'));
+select tst.ok((select status from public.requests where id = tst.id('r_big')) = 'pending', '取り消すと確認待ちに戻る');
+select tst.ok((select reserved from public.fund_balances where id = tst.id('subsidy')) = 0, '取り消すと予約が解除される');
+:as_a
+select public.attach_receipt(tst.id('r_back'), '{"kind":"electronic","amount":500}');
+select public.resubmit_request(tst.id('r_back'), '領収書なし', 500);
+select tst.ok((select status from public.requests where id = tst.id('r_back')) = 'pending', '差し戻し後に直して再提出できる');
+select public.withdraw_request(tst.id('r_big'));
+select tst.ok((select status from public.requests where id = tst.id('r_big')) = 'withdrawn', '承認前は取り下げできる');
+
+\echo '--- 補助申請: 分割→現金→領収書→余りを返却して精算'
+:as_a
+select tst.put('r_adv', public.submit_request('advance', 'Raspberry Pi 5', 12000, null, null, tst.id('cat_equip')));
+:as_treasurer
+select public.approve_request(tst.id('r_adv'), jsonb_build_array(
+  jsonb_build_object('fund_id', tst.id('club'), 'amount', 7000), jsonb_build_object('fund_id', tst.id('subsidy'), 'amount', 5000)));
+:as_a
+select tst.err(format($$select public.submit_receipt(%L, 10800, '{}')$$, tst.id('r_adv')), '%提出待ちではありません%', '現金を受け取る前は領収書を出せない');
+create temp table c2 as select * from public.issue_handover_code(tst.id('r_adv'));
+:as_treasurer
+select tst.ok(public.hand_cash(tst.id('r_adv'), (select code from c2)) = 'ok', '補助申請の現金を渡す');
+:as_a
+select public.confirm_received(tst.id('r_adv'));
+select tst.ok((select status = 'received' and receipt_due = current_date + 7 from public.requests where id = tst.id('r_adv')),
+  '受け取り確認で領収書待ちになり、期限は7日後');
+select public.submit_receipt(tst.id('r_adv'), 10800, '{"kind":"paper","amount":10800}');
+:as_treasurer
+select tst.err(format($$select public.settle_request(%L)$$, tst.id('r_adv')), '%原本%', '紙の原本を受け取るまで完了できない');
+select public.settle_request(tst.id('r_adv'), true);
+select tst.ok((select returned_amount from public.settlements where request_id = tst.id('r_adv')) = 1200, '余り1200円を返却');
+select tst.ok((select sum(amount) from public.fund_ledger where request_id = tst.id('r_adv') and kind = 'spend' and fund_id = tst.id('subsidy')) = 5000,
+  '分割時は援助金から先に使った扱い（援助金5000円）');
+select tst.ok((select sum(amount) from public.fund_ledger where request_id = tst.id('r_adv') and kind = 'spend' and fund_id = tst.id('club')) = 5800,
+  '残りは部費から（5800円）');
+select tst.ok((select reserved from public.fund_balances where id = tst.id('club')) = 2160, '精算後に部費の予約は他の承認分（2160円）だけ残る');
+select tst.ok((select balance from public.cash_book) = 200000 - 1280 - 12000 + 1200, '金庫の帳簿残高 = 入金 - 渡した額 + 返却');
+select tst.ok(public.record_reconciliation(187920) = 0, '月次照合で差額0');
+
+\echo '--- 個人間の貸し借り'
+:as_a
+select tst.err(format($$select public.create_loan(%L, 1500, 'お昼', false)$$, (select id from public.list_member_names() where name = '田中')),
+  '%同意%', '幹部に見えることへの同意がないと記録できない');
+select tst.put('loan', public.create_loan((select id from public.list_member_names() where name = '田中'), 1500, 'お昼', true));
+:as_b
+select public.respond_loan(tst.id('loan'), true);
+select public.claim_repaid(tst.id('loan'));
+:as_a
+select public.confirm_repaid(tst.id('loan'));
+select tst.ok((select status from public.personal_debts where id = tst.id('loan')) = 'settled', '登録→承認→返済→確認で精算済み');
+:as_officer
+select tst.ok((select count(*) from public.personal_debts) = 1, '幹部は他人の貸し借りも見られる');
+:as_treasurer
+select tst.ok((select count(*) from public.personal_debts) = 1, '会計担当も見られる');
+reset role;
+insert into auth.users values ('00000000-0000-0000-0000-000000000007', 'c@ex.jp');
+insert into public.members (user_id, email, name) values ('00000000-0000-0000-0000-000000000007', 'c@ex.jp', '鈴木');
+reset role; select tst.login('c@ex.jp'); set role authenticated;
+select tst.ok((select count(*) from public.personal_debts) = 0, '関係ない部員には見えない');
+
+\echo '--- 名簿の管理と履歴'
+:as_treasurer
+update public.members set roles = '{officer,treasurer,president}' where email = 'treas@ex.jp';
+:as_admin
+select tst.ok((select roles from public.members where email = 'treas@ex.jp') = '{officer,treasurer}', '会計担当は自分のロールを変えられない');
+:as_president
+update public.members set roles = '{officer}' where email = 'b@ex.jp';
+:as_admin
+select tst.ok((select roles from public.members where email = 'b@ex.jp') = '{officer}', '部長はロールを変更できる');
+select tst.err($$update public.fund_ledger set amount = 1$$, '%追記のみ%', '台帳は管理者でも書き換えられない');
+select tst.err($$delete from public.audit_log$$, '%追記のみ%', '操作履歴は消せない');
+select tst.ok((select count(*) from public.audit_log where table_name = 'requests') > 10, '申請の変更が履歴に残る');
+select tst.ok((select count(*) from public.audit_log where table_name = 'members' and action = 'UPDATE' and actor_id is not null) >= 1,
+  '名簿の変更者が履歴に残る');
+\echo 'ALL TESTS PASSED'
