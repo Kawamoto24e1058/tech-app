@@ -1,0 +1,10 @@
+// Cloudflare Workers（静的アセット）で配信するための設定。
+// ビルド結果の dist をそのまま配り、知らないパスは index.html を返す（SPA）。
+{
+  "name": "tech-app",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}

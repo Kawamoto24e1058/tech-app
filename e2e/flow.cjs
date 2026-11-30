@@ -1,0 +1,109 @@
+// ローカルの Supabase と開発サーバーを相手に、申請〜精算〜貸し借りをブラウザで通しで操作する。
+// 使い方は README の「通しテスト」を参照。DBは `npx supabase db reset` で空にしてから実行する。
+const { chromium } = require('playwright')
+const fs = require('fs')
+const os = require('os')
+const { execSync } = require('child_process')
+const status = JSON.parse(execSync('npx supabase status -o json', { encoding: 'utf8' }).replace(/^[^{]*/, ''))
+const BASE = process.env.APP_URL || 'http://127.0.0.1:5173', API = status.API_URL, KEY = status.PUBLISHABLE_KEY || status.ANON_KEY, SECRET = status.SECRET_KEY || status.SERVICE_ROLE_KEY
+const OUT = __dirname + '/shots'; fs.mkdirSync(OUT, { recursive: true })
+const TMP = fs.mkdtempSync(os.tmpdir() + '/e2e-')
+const admin = (path, body, method = 'POST') => fetch(API + path, { method, headers: { apikey: SECRET, Authorization: `Bearer ${SECRET}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify(body) })
+async function seed() {
+  await admin('/rest/v1/members', [
+    { email: 'pres@ex.jp', name: '高橋 遼', roles: ['officer', 'president'] }, { email: 'treas@ex.jp', name: '佐藤 健', roles: ['officer', 'treasurer'] },
+    { email: 'a@ex.jp', name: '山田 葵', roles: [] }, { email: 'b@ex.jp', name: '田中 陽菜', roles: [] }])
+  await admin('/rest/v1/funds', [{ name: '援助金 2026年度', kind: 'subsidy', fiscal_year: 2026 }, { name: '部費 2026年度', kind: 'club_fee', fiscal_year: 2026 }])
+  for (const u of ['pres', 'treas', 'a', 'b', 'nobody']) await admin('/auth/v1/admin/users', { email: `${u}@ex.jp`, password: `pass-${u}-1234`, email_confirm: true })
+}
+const log = (...a) => console.log('✔', ...a)
+async function session(u) {
+  const r = await fetch(`${API}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: `${u}@ex.jp`, password: `pass-${u}-1234` }) })
+  return r.json()
+}
+async function as(browser, u) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'ja-JP' })
+  const s = await session(u)
+  await ctx.addInitScript((v) => localStorage.setItem('sb-127-auth-token', v), JSON.stringify(s))
+  const page = await ctx.newPage()
+  page.on('pageerror', (e) => console.log('[pageerror]', u, e.message))
+  page.on('console', (m) => { if (m.type() === 'error') console.log('[console]', u, m.text().slice(0, 200)) })
+  return page
+}
+const shot = (p, n) => p.screenshot({ path: `${OUT}/${n}.png` })
+;(async () => {
+  const proxy = process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1,localhost' } : undefined
+  await seed()
+  const browser = await chromium.launch({ proxy, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--ignore-certificate-errors'] })
+  // 領収書の画像を作る
+  { const p = await browser.newPage({ deviceScaleFactor: 2 }); await p.goto('file://' + __dirname + '/receipt.html'); await p.locator('#r').screenshot({ path: TMP + '/receipt.png' }); await p.close() }
+
+  const nobody = await as(browser, 'nobody'); await nobody.goto(BASE)
+  await nobody.getByText('登録されていません').waitFor(); log('名簿にない人は「登録されていません」'); await shot(nobody, '00-not-registered')
+
+  const T = await as(browser, 'treas'); await T.goto(BASE + '/admin?tab=funds')
+  await T.getByText('入金を記録する').click()
+  for (const [fund, amt, note] of [['援助金 2026年度', '80000', '前期 援助金'], ['部費 2026年度', '120000', '前期 部費']]) {
+    await T.locator('select').first().selectOption({ label: fund })
+    await T.getByLabel('金額（円）').fill(amt); await T.getByLabel('メモ').fill(note)
+    await T.getByRole('button', { name: '記録する' }).click(); await T.getByText('入金を記録しました').waitFor()
+    await T.waitForTimeout(300)
+  }
+  await T.locator('.fund .amt', { hasText: '¥80,000' }).waitFor(); log('入金を記録→残高に反映')
+
+  const A = await as(browser, 'a'); await A.goto(BASE); await A.getByText('山田 葵さん').waitFor(); await shot(A, '01-home')
+  await A.getByText('お金を申請する').click(); await A.getByText('もう買った').click(); await A.getByText('部の活動').click()
+  const t0 = Date.now()
+  await A.locator('input[type=file]').nth(1).setInputFiles(TMP + '/receipt.png')
+  await A.getByText('内容を確かめてください').waitFor({ timeout: 120000 })
+  const amt = await A.locator('input.amtin').inputValue(), store = await A.getByLabel('店名').inputValue(), date = await A.locator('input[type=date]').inputValue()
+  log(`OCR ${((Date.now() - t0) / 1000).toFixed(1)}秒: 金額=${amt} 店名=${store} 日付=${date}`); await shot(A, '02-confirm')
+  if (!amt) await A.locator('input.amtin').fill('1870')
+  if (!(await A.getByLabel('品目').inputValue())) await A.getByLabel('品目').fill('ブレッドボード・ジャンパワイヤ')
+  await A.getByRole('button', { name: '次へ' }).click(); await A.getByRole('button', { name: '送信する' }).click()
+  await A.getByText('送信しました').waitFor(); log('立替精算を送信')
+
+  await T.goto(BASE + '/admin?tab=queue'); await T.locator('a.li').first().click()
+  await T.getByRole('button', { name: '承認する' }).waitFor(); await shot(T, '03-review')
+  await T.getByRole('button', { name: '承認する' }).click(); await T.getByText('承認しました').waitFor(); log('会計担当が承認（援助金を予約）')
+
+  await A.goto(BASE); await A.getByText('QRを表示').click(); await A.locator('.code').waitFor()
+  const code = (await A.locator('.code').textContent()).trim(); await shot(A, '04-qr'); log('部員の受け渡しコード', code)
+
+  await T.goto(BASE + '/admin?tab=cash'); await T.locator('a.li').first().click()
+  await T.getByPlaceholder('000000').fill('111111'.replace(/./g, (c, i) => (code[i] === '1' ? '2' : '1')))
+  await T.getByRole('button', { name: 'この金額を渡しました' }).click(); await T.getByText('コードが違います').waitFor(); log('違うコードは拒否')
+  await T.getByPlaceholder('000000').fill(code); await T.getByLabel('紙の領収書の原本も受け取った').check(); await shot(T, '05-hand')
+  await T.getByRole('button', { name: 'この金額を渡しました' }).click(); await T.getByText('渡した記録をしました').waitFor(); log('現金を渡す（コードで本人確認）')
+
+  await A.goto(BASE); await A.getByRole('link', { name: '受け取りを確認' }).click()
+  await A.getByRole('button', { name: /受け取りました/ }).click(); await A.getByText('精算完了です').waitFor(); log('部員が受け取り確認→立替は完了')
+
+  // 補助申請（分割→領収書→余り返却）
+  await A.goto(BASE + '/apply'); await A.getByText('これから買う').click(); await A.getByText('部の活動').click()
+  await A.getByLabel('品目').fill('Raspberry Pi 5'); await A.getByLabel('見積金額（円）').fill('12000')
+  await A.getByRole('button', { name: '次へ' }).click(); await A.getByRole('button', { name: '次へ' }).click(); await A.getByRole('button', { name: '送信する' }).click(); await A.getByText('送信しました').waitFor()
+  await T.goto(BASE + '/admin?tab=queue'); await T.locator('a.li').first().click(); await T.getByText('変更・分割する').click()
+  const inputs = T.locator('.sug input'); await inputs.nth(0).fill('5000'); await inputs.nth(1).fill('7000')
+  await T.getByText('合計が申請額と一致しています').waitFor(); await T.getByRole('button', { name: '承認する' }).click(); await T.getByText('承認しました').waitFor(); log('補助申請を援助金5000＋部費7000で承認')
+  await A.goto(BASE); await A.getByText('QRを表示').click(); const code2 = (await A.locator('.code').textContent()).trim()
+  await T.goto(BASE + '/admin?tab=cash'); await T.locator('a.li').first().click(); await T.getByPlaceholder('000000').fill(code2); await T.getByRole('button', { name: 'この金額を渡しました' }).click(); await T.getByText('渡した記録をしました').waitFor()
+  await A.goto(BASE); await A.getByRole('link', { name: '受け取りを確認' }).click(); await A.getByRole('button', { name: /受け取りました/ }).click(); await A.getByText('買ったら領収書を出してください').waitFor()
+  await A.goto(BASE); await shot(A, '06-home-receipt-due'); await A.getByRole('link', { name: '領収書を出す' }).click()
+  await A.locator('input[type=file]').nth(1).setInputFiles(TMP + '/receipt.png'); await A.getByLabel('使った額（円）').waitFor({ timeout: 120000 })
+  await A.getByLabel('使った額（円）').fill('10800'); await A.getByRole('button', { name: '提出する' }).click(); await A.getByText('余り¥1,200を会計担当に返してください').first().waitFor(); log('領収書を提出（使った額10800）')
+  await T.goto(BASE + '/admin?tab=cash'); await T.getByText('精算待ち').waitFor(); await T.locator('a.li').first().click()
+  await T.getByLabel('紙の領収書の原本を受け取った').check(); await shot(T, '07-settle'); await T.getByRole('button', { name: /余り¥1,200を受け取って完了/ }).click(); await T.getByText('精算を完了しました').waitFor(); log('余り1200円を受け取って精算完了')
+
+  await T.goto(BASE + '/admin?tab=funds'); await T.getByText('使える残高').first().waitFor(); await T.waitForTimeout(500); await shot(T, '08-funds')
+  const balances = await T.locator('.fund .amt').allTextContents(); log('残高', balances.join(' / '))
+  await T.goto(BASE + '/admin?tab=recon'); await T.getByText('帳簿上の金庫残高').waitFor(); log('金庫の帳簿残高', await T.locator('.amt').textContent())
+
+  // 貸し借り
+  await A.goto(BASE + '/loans/new'); await A.getByText('田中 陽菜').click(); for (const k of ['1', '5', '00']) await A.getByRole('button', { name: k, exact: true }).click()
+  await A.getByRole('button', { name: '次へ' }).click(); await A.getByLabel(/幹部にも見えます/).check(); await A.getByRole('button', { name: '記録する' }).click(); await A.getByText('確認が届きます').waitFor()
+  const B = await as(browser, 'b'); await B.goto(BASE); await B.getByText('山田 葵さんから¥1,500を借りましたか？').waitFor(); await shot(B, '09-loan-confirm')
+  await B.getByRole('button', { name: 'そうです' }).click(); await B.getByText('記録しました').waitFor(); log('貸し借り: 登録→相手が承認')
+  await B.goto(BASE + '/history'); const bRows = await B.locator('a.li').count(); log('他の部員の申請は見えない（履歴の件数）', bRows)
+  await browser.close()
+})().catch((e) => { console.error('✘', e.message); process.exit(1) })

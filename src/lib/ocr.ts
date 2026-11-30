@@ -1,0 +1,45 @@
+import { parseReceipt, type ParsedReceipt } from './receiptParse'
+
+export type OcrResult = ParsedReceipt & { ok: boolean; text: string }
+
+const withTimeout = <T,>(p: Promise<T>, ms: number) =>
+  Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))])
+
+/** 領収書を読む。画像はブラウザ内のOCR（無料・外部送信なし）、PDFは中の文字を直接取り出す */
+export async function readReceipt(file: Blob): Promise<OcrResult> {
+  try {
+    const text = await withTimeout(file.type === 'application/pdf' ? pdfText(file) : imageText(file), 60_000)
+    const parsed = parseReceipt(text)
+    return { ...parsed, ok: parsed.amount != null, text: text.slice(0, 2000) }
+  } catch {
+    return { ok: false, text: '' }
+  }
+}
+
+async function pdfText(file: Blob) {
+  const pdfjs = await import('pdfjs-dist')
+  pdfjs.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise
+  let out = ''
+  for (let i = 1; i <= Math.min(doc.numPages, 3); i++) {
+    const page = await doc.getPage(i)
+    const content = await page.getTextContent()
+    for (const item of content.items) {
+      if ('str' in item) out += item.str + (item.hasEOL ? '\n' : ' ')
+    }
+    out += '\n'
+  }
+  return out
+}
+
+async function imageText(file: Blob) {
+  const { createWorker } = await import('tesseract.js')
+  // 1 = LSTMのみ。ファイルは scripts/copy-ocr-assets.mjs が public/ocr に置く
+  const worker = await createWorker(['jpn', 'eng'], 1, { workerPath: '/ocr/worker.min.js', corePath: '/ocr', langPath: '/ocr/lang' })
+  try {
+    const { data } = await worker.recognize(file)
+    return data.text
+  } finally {
+    await worker.terminate()
+  }
+}

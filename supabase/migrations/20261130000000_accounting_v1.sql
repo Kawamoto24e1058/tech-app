@@ -457,9 +457,14 @@ returns table (code text, expires_at timestamptz)
 language plpgsql security definer set search_path = public as $$
 declare v_me uuid := private.me(); r public.requests; v_code text; v_exp timestamptz;
 begin
-  select * into r from public.requests where id = p_id;
+  -- 同時に呼ばれても1つのコードにまとまるよう、申請の行をロックして順番に処理する
+  select * into r from public.requests where id = p_id for update;
   perform private.require(found and r.applicant_id = v_me, '申請が見つかりません');
   perform private.require(r.status = 'approved', '現金の受け渡し待ちではありません');
+  -- 有効期限が十分残っていれば同じコードを返す（複数の画面・二重呼び出しでコードが食い違わないように）
+  return query select h.code, h.expires_at from private.handover_codes h
+    where h.request_id = p_id and h.expires_at > now() + interval '20 seconds' and h.attempts < 5;
+  if found then return; end if;
   v_code := lpad((('x' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 8))::bit(32)::bigint % 1000000)::text, 6, '0');
   v_exp := now() + make_interval(secs => private.setting_int('handover_code_seconds'));
   insert into private.handover_codes (request_id, code, expires_at, attempts)
@@ -704,6 +709,16 @@ begin
   perform private.require(public.can_approve(), '会計担当か部長だけが操作できます');
   update public.receipts set original_received_at = now()
    where id = p_receipt_id and original_received_at is null;
+end $$;
+
+-- 援助金を含む申請に、学校への提出期限を記録する（期限前にリマインド）
+create or replace function public.set_school_due(p_id uuid, p_due date)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform private.me();
+  perform private.require(public.can_approve(), '会計担当か部長だけが操作できます');
+  update public.requests set school_due = p_due where id = p_id;
+  perform private.require(found, '申請が見つかりません');
 end $$;
 
 create or replace function public.record_income(

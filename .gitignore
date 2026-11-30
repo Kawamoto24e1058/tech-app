@@ -1,0 +1,8 @@
+node_modules
+dist
+dev-dist
+.env
+.env.local
+*.log
+public/ocr
+e2e/shots

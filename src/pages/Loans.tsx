@@ -1,0 +1,149 @@
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ErrorBox, Loading, TabBar, useToast } from '../components/ui'
+import { api, rpc } from '../lib/api'
+import { daysAgo, toNum, yen } from '../lib/format'
+import { useAsync, useMe } from '../lib/hooks'
+import type { Loan } from '../lib/types'
+
+const CLOSED: Loan['status'][] = ['settled', 'denied']
+
+export default function Loans() {
+  const me = useMe()
+  const toast = useToast()
+  const loans = useAsync(() => api.loans(), [])
+  const names = useAsync(() => api.memberNames(), [])
+  const nameOf = (id: string) => names.data?.find((n) => n.id === id)?.name ?? '—'
+  const act = async (fn: string, l: Loan, extra: Record<string, unknown>, msg: string) => {
+    try { await rpc(fn, { p_id: l.id, ...extra }); toast(msg); loans.reload() } catch (e) { toast((e as Error).message) }
+  }
+  const all = loans.data ?? []
+  const mine = all.filter((l) => l.lender_id === me.id || l.borrower_id === me.id)
+  const others = all.filter((l) => l.lender_id !== me.id && l.borrower_id !== me.id)
+
+  const row = (l: Loan) => {
+    const lend = l.lender_id === me.id
+    const other = lend ? l.borrower_id : l.lender_id
+    const age = daysAgo(l.created_at)
+    let state = ''
+    let buttons = null
+    if (l.status === 'proposed') {
+      state = lend ? '相手の確認待ち' : '確認してください'
+      if (!lend) buttons = <>
+        <button className="b1" onClick={() => act('respond_loan', l, { p_accept: true }, '記録しました')}>そうです</button>
+        <button className="b2" onClick={() => act('respond_loan', l, { p_accept: false }, '「確認されていません」と相手に表示されます')}>違います</button></>
+    } else if (l.status === 'approved') {
+      state = age > 14 ? `未精算・${age}日経過` : '未精算'
+      buttons = lend
+        ? <button className="b2" onClick={() => act('confirm_repaid', l, {}, '精算済みにしました')}>返してもらった</button>
+        : <button className="b2" onClick={() => act('claim_repaid', l, {}, '相手の確認を待っています')}>返した</button>
+    } else if (l.status === 'repay_claimed') {
+      state = lend ? '「返した」と入力されました' : '相手の確認待ち'
+      if (lend) buttons = <button className="b1" onClick={() => act('confirm_repaid', l, {}, '精算済みにしました')}>受け取った</button>
+    } else {
+      state = l.status === 'denied' ? (lend ? '確認されていません' : '違うと回答') : '精算済み'
+    }
+    return (
+      <div className="lo" key={l.id}>
+        <div className="loh"><span>{lend ? '貸した' : '借りた'}：{nameOf(other)}</span><b>{yen(l.amount)}</b></div>
+        <p>{l.note || 'メモなし'}・{age ? `${age}日前` : '今日'}・<span style={age > 14 && l.status === 'approved' ? { color: 'var(--warn)' } : undefined}>{state}</span></p>
+        {buttons && <div className="btns">{buttons}</div>}
+      </div>
+    )
+  }
+
+  return (
+    <>
+      <div className="scr top">
+        <div className="ttl"><h1>貸し借り</h1></div>
+        <Link className="big" to="/loans/new">貸したお金を記録する</Link>
+        {loans.error && <ErrorBox message={loans.error} onRetry={loans.reload} />}
+        {loans.loading && !loans.data && <Loading />}
+        <h3>未精算</h3>
+        {mine.filter((l) => !CLOSED.includes(l.status)).map(row)}
+        {loans.data && mine.filter((l) => !CLOSED.includes(l.status)).length === 0 && <p className="empty">未精算はありません</p>}
+        {mine.some((l) => CLOSED.includes(l.status)) && <details><summary>精算済み・取り消し</summary>{mine.filter((l) => CLOSED.includes(l.status)).map(row)}</details>}
+        {me.isOfficer && others.length > 0 && (
+          <>
+            <h3>部員全体（幹部のみ閲覧）</h3>
+            {others.map((l) => (
+              <div className="lo" key={l.id}>
+                <div className="loh"><span>{nameOf(l.lender_id)} → {nameOf(l.borrower_id)}</span><b>{yen(l.amount)}</b></div>
+                <p>{daysAgo(l.created_at)}日前・{{ proposed: '確認待ち', approved: '未精算', repay_claimed: '返済確認待ち', settled: '精算済み', denied: '取り消し' }[l.status]}</p>
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+      <TabBar />
+    </>
+  )
+}
+
+export function LoanNew() {
+  const me = useMe()
+  const nav = useNavigate()
+  const toast = useToast()
+  const names = useAsync(() => api.memberNames(), [])
+  const loans = useAsync(() => api.loans(), [])
+  const [step, setStep] = useState(1)
+  const [to, setTo] = useState<string | null>(null)
+  const [amount, setAmount] = useState('')
+  const [note, setNote] = useState('')
+  const [consent, setConsent] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const recent = [...new Set((loans.data ?? []).filter((l) => l.lender_id === me.id || l.borrower_id === me.id)
+    .map((l) => (l.lender_id === me.id ? l.borrower_id : l.lender_id)))]
+  const people = (names.data ?? []).filter((n) => n.id !== me.id)
+    .sort((a, b) => (recent.includes(b.id) ? 1 : 0) - (recent.includes(a.id) ? 1 : 0))
+  const nameOf = (id: string | null) => people.find((n) => n.id === id)?.name ?? ''
+  const key = (k: string) => setAmount((a) => (k === '⌫' ? a.slice(0, -1) : (a + k).replace(/^0+/, '').slice(0, 7)))
+  const send = async () => {
+    setBusy(true)
+    try {
+      await rpc('create_loan', { p_borrower_id: to, p_amount: toNum(amount), p_note: note, p_consent: consent })
+      toast(`${nameOf(to)}さんに確認が届きます`)
+      nav('/loans', { replace: true })
+    } catch (e) {
+      toast((e as Error).message)
+      setBusy(false)
+    }
+  }
+
+  let body = null
+  let foot = null
+  if (step === 1) {
+    body = <><p className="q">誰に貸しましたか？</p>
+      {!names.data && <Loading />}
+      {people.map((p) => (
+        <button key={p.id} className="choice" onClick={() => { setTo(p.id); setStep(2) }}>
+          <b>{p.name}</b>{recent.includes(p.id) && <span>最近の相手</span>}
+        </button>
+      ))}
+      <p className="note">部の活動のための立替なら <Link to="/apply">立替精算を申請する ›</Link></p></>
+  }
+  if (step === 2) {
+    body = <><p className="q">いくら貸しましたか？</p>
+      <p className="shown">{yen(toNum(amount))}</p>
+      <div className="keys">{['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'].map((k) => <button key={k} onClick={() => key(k)}>{k}</button>)}</div>
+      <label className="fld"><span>メモ（任意）</span><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="例：昼ごはん" /></label></>
+    foot = <button className="big" disabled={!(toNum(amount) > 0)} onClick={() => setStep(3)}>次へ</button>
+  }
+  if (step === 3) {
+    body = <><p className="q">この内容で記録します</p>
+      <p className="amt" style={{ fontSize: 44 }}>{yen(toNum(amount))}</p>
+      <dl className="kv"><dt>貸した相手</dt><dd>{nameOf(to)}</dd><dt>メモ</dt><dd>{note || '—'}</dd></dl>
+      <p className="note">{nameOf(to)}さんが「そうです」を押すと記録されます</p>
+      <label className="consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+        <span><b>この記録は幹部にも見えます</b>（トラブル時の確認用）。了解しました</span></label></>
+    foot = <button className="big" disabled={!consent || busy} onClick={send}>記録する</button>
+  }
+  return (
+    <>
+      <div className="hd"><button className="bk" onClick={() => (step > 1 ? setStep(step - 1) : nav(-1))}>‹ 戻る</button><b>{step}/3</b><span /></div>
+      <div className="scr flow">{body}</div>
+      {foot && <div className="foot">{foot}</div>}
+    </>
+  )
+}

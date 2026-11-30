@@ -1,0 +1,55 @@
+export type Role = 'officer' | 'treasurer' | 'president'
+export type Me = { id: string; name: string; roles: Role[] }
+export type RequestType = 'advance' | 'reimburse'
+export type RequestStatus =
+  | 'pending' | 'returned' | 'rejected' | 'withdrawn' | 'approved'
+  | 'handed' | 'received' | 'receipt_submitted' | 'settled'
+
+export type Receipt = {
+  id: string
+  kind: 'paper' | 'electronic'
+  file_path: string | null
+  amount: number | null
+  store: string | null
+  purchase_date: string | null
+  original_received_at: string | null
+}
+
+export type Req = {
+  id: string
+  applicant_id: string
+  type: RequestType
+  title: string
+  store: string | null
+  purchase_date: string | null
+  category_id: string | null
+  amount_requested: number
+  used_amount: number | null
+  status: RequestStatus
+  decision_reason: string | null
+  approved_by: string | null
+  approved_at: string | null
+  receipt_due: string | null
+  school_due: string | null
+  created_at: string
+  request_allocations: { fund_id: string; amount: number }[]
+  receipts: Receipt[]
+  settlements: { used_amount: number; returned_amount: number } | { used_amount: number; returned_amount: number }[] | null
+  applicant: { name: string } | null
+}
+
+export type FundBalance = {
+  id: string; name: string; kind: 'club_fee' | 'subsidy'; fiscal_year: number; active: boolean
+  income: number; spent: number; reserved: number; available: number
+}
+export type Fund = { id: string; name: string; kind: 'club_fee' | 'subsidy'; fiscal_year: number; active: boolean }
+export type Category = { id: string; name: string; subsidy_eligible: boolean; sort: number }
+export type LoanStatus = 'proposed' | 'approved' | 'denied' | 'repay_claimed' | 'settled'
+export type Loan = {
+  id: string; lender_id: string; borrower_id: string; amount: number
+  note: string | null; status: LoanStatus; created_at: string
+}
+export type MemberRow = {
+  id: string; email: string; name: string; grade: string | null; roles: Role[]; active: boolean; user_id: string | null
+}
+export type LedgerRow = { id: number; fund_id: string; kind: 'income' | 'reserve' | 'release' | 'spend'; amount: number; note: string | null; created_at: string }

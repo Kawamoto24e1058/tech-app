@@ -119,6 +119,7 @@ select tst.ok((select available from public.fund_balances where id = tst.id('sub
 select tst.ok(public.hand_cash(tst.id('r1'), '000000') = 'expired', 'コードが未発行なら渡せない');
 :as_a
 create temp table c1 as select * from public.issue_handover_code(tst.id('r1'));
+select tst.ok((select code from public.issue_handover_code(tst.id('r1'))) = (select code from c1), '期限内なら同じコードが返る');
 :as_treasurer
 select tst.ok(public.hand_cash(tst.id('r1'), 'xxxxxx') = 'invalid_code', '違うコードでは渡せない');
 reset role;
@@ -198,6 +199,9 @@ select tst.ok((select sum(amount) from public.fund_ledger where request_id = tst
 select tst.ok((select reserved from public.fund_balances where id = tst.id('club')) = 2160, '精算後に部費の予約は他の承認分（2160円）だけ残る');
 select tst.ok((select balance from public.cash_book) = 200000 - 1280 - 12000 + 1200, '金庫の帳簿残高 = 入金 - 渡した額 + 返却');
 select tst.ok(public.record_reconciliation(187920) = 0, '月次照合で差額0');
+select public.set_school_due(tst.id('r_adv'), current_date + 5);
+:as_a
+select tst.err(format($$select public.set_school_due(%L, current_date)$$, tst.id('r_adv')), '%会計担当か部長%', '部員は学校への提出期限を変えられない');
 
 \echo '--- 個人間の貸し借り'
 :as_a
