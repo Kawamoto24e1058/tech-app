@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import QRCode from 'qrcode'
-import { ErrorBox, Header, Loading, ReceiptPicker, ReceiptThumb, Steps, useToast, type PickedReceipt } from '../components/ui'
+import { ErrorBox, Header, Loading, ReasonAction, ReceiptPicker, ReceiptThumb, Steps, useToast, type PickedReceipt } from '../components/ui'
 import { api, rpc } from '../lib/api'
 import { daysAgo, given, md, nextLine, settlementOf, toNum, yen } from '../lib/format'
 import { useAsync, useMe } from '../lib/hooks'
@@ -70,6 +70,14 @@ export default function RequestDetail() {
             {r.status === 'pending' && <Link className="big" to={`/admin/review/${r.id}`}>確認する</Link>}
             {r.status === 'approved' && <Link className="big" to={`/admin/hand/${r.id}`}>現金を渡す</Link>}
             {r.status === 'receipt_submitted' && <Link className="big" to={`/admin/settle/${r.id}`}>精算する</Link>}
+            {r.status === 'approved' && (
+              <ReasonAction label="承認を取り消す" confirmLabel="承認を取り消す" placeholder="例：金額を確認し直したい"
+                onSubmit={(reason) => run('cancel_approval', { p_id: r.id, p_reason: reason }, '承認を取り消し、理由つきで差し戻しました')} />
+            )}
+            {r.status === 'handed' && (
+              <ReasonAction label="渡した記録を取り消す" confirmLabel="取り消して金庫に戻す" placeholder="例：別の人に渡してしまった"
+                onSubmit={(reason) => run('cancel_handover', { p_id: r.id, p_reason: reason }, '取り消しました。もう一度渡すことができます')} />
+            )}
           </>
         )}
 

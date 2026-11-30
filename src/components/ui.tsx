@@ -137,3 +137,28 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     </ToastCtx.Provider>
   )
 }
+
+/** 理由を書いてから実行する、取り消し系の操作 */
+export function ReasonAction({ label, confirmLabel, placeholder, extra, onSubmit }: {
+  label: string; confirmLabel: string; placeholder?: string; extra?: ReactNode
+  onSubmit: (reason: string) => Promise<void>
+}) {
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  if (!open) return <button className="ghost dang" onClick={() => setOpen(true)}>{label}</button>
+  return (
+    <div className="sug" style={{ marginTop: 10 }}>
+      <label className="fld" style={{ marginTop: 0 }}><span>理由（記録に残ります）</span>
+        <textarea rows={2} value={reason} placeholder={placeholder} onChange={(e) => setReason(e.target.value)} /></label>
+      {extra}
+      <div className="two" style={{ marginTop: 10 }}>
+        <button className="ghost" onClick={() => { setOpen(false); setReason('') }}>やめる</button>
+        <button className="ghost dang" disabled={busy || !reason.trim()} onClick={async () => {
+          setBusy(true)
+          try { await onSubmit(reason.trim()); setOpen(false); setReason('') } finally { setBusy(false) }
+        }}>{confirmLabel}</button>
+      </div>
+    </div>
+  )
+}

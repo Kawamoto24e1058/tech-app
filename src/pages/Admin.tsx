@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ErrorBox, Loading, TabBar, useToast } from '../components/ui'
+import { ErrorBox, Loading, ReasonAction, TabBar, useToast } from '../components/ui'
 import { api, rpc } from '../lib/api'
-import { daysAgo, daysUntil, given, md, toNum, yen } from '../lib/format'
+import { daysAgo, daysUntil, given, md, settlementOf, STATUS_LABEL, toNum, todayISO, yen } from '../lib/format'
+import { downloadCsv, toCsv } from '../lib/csv'
 import { useAsync, useMe } from '../lib/hooks'
-import type { Req, Role } from '../lib/types'
+import type { FundBalance, LedgerKind, Req, Role } from '../lib/types'
 
 const TABS = [['queue', '承認'], ['cash', '現金・精算'], ['funds', '残高'], ['recon', '照合'], ['members', '名簿']] as const
 type Tab = (typeof TABS)[number][0]
@@ -113,6 +114,12 @@ function Cash() {
   )
 }
 
+const KIND_LABEL: Record<LedgerKind, string> = {
+  income: '入金', reserve: '予約', release: '予約解除', spend: '支出', income_reversal: '入金取消',
+  adjust_plus: '調整＋', adjust_minus: '調整−', transfer_in: '繰越受入', transfer_out: '繰越',
+}
+const PLUS: LedgerKind[] = ['income', 'release', 'adjust_plus', 'transfer_in']
+
 function Funds() {
   const me = useMe()
   const toast = useToast()
@@ -123,40 +130,89 @@ function Funds() {
   const [note, setNote] = useState('')
   const [cash, setCash] = useState(true)
   const [nf, setNf] = useState({ name: '', kind: 'subsidy' as 'subsidy' | 'club_fee', year: String(new Date().getFullYear()) })
+  const [adj, setAdj] = useState({ fund: '', dir: 'minus' as 'plus' | 'minus', amount: '', reason: '', cash: false })
+  const [co, setCo] = useState({ from: '', to: '', amount: '', note: '', close: true })
+  const [revCash, setRevCash] = useState(true)
   if (balances.error) return <ErrorBox message={balances.error} onRetry={balances.reload} />
   if (!balances.data) return <Loading />
   const reload = () => { balances.reload(); ledger.reload() }
-  const nameOf = (id: string) => balances.data!.find((f) => f.id === id)?.name ?? ''
+  const run = async (fn: string, args: Record<string, unknown>, msg: string, after?: () => void) => {
+    try { await rpc(fn, args); toast(msg); after?.(); reload() } catch (e) { toast((e as Error).message) }
+  }
+  const all = balances.data
+  const nameOf = (id: string) => all.find((f) => f.id === id)?.name ?? ''
+  const active = all.filter((f) => f.active)
+  const inactive = all.filter((f) => !f.active)
+  const reversed = new Set((ledger.data ?? []).map((l) => l.corrects_id).filter(Boolean))
+  const fromFund = all.find((f) => f.id === co.from)
+  const card = (f: FundBalance) => {
+    const total = Math.max(f.income + Math.max(0, f.adjusted), 1)
+    return (
+      <section className="fund" key={f.id} style={f.active ? undefined : { opacity: 0.6 }}>
+        <div className="fh"><span>{f.name}</span><small>使える残高</small></div>
+        <p className="amt">{yen(f.available)}</p>
+        <div className="bar"><i className="sp" style={{ width: `${(f.spent / total) * 100}%` }} /><i className="rs" style={{ width: `${(f.reserved / total) * 100}%` }} /><i className="av" style={{ width: `${(Math.max(0, f.available) / total) * 100}%` }} /></div>
+        <div className="lg">
+          <div><i className="sp" />支出済み<b>{yen(f.spent)}</b></div>
+          <div><i className="rs" />予約中<b>{yen(f.reserved)}</b></div>
+          <div><i className="av" />使える残高<b>{yen(f.available)}</b></div>
+        </div>
+        <p className="mute" style={{ margin: '8px 0 0' }}>入金 {yen(f.income)}{f.adjusted ? `　調整・繰越 ${f.adjusted > 0 ? '+' : '−'}${yen(Math.abs(f.adjusted))}` : ''} − 支出済み − 予約中</p>
+      </section>
+    )
+  }
   return (
     <>
-      {balances.data.length === 0 && <p className="empty" style={{ marginTop: 16 }}>資金がまだ登録されていません。下の「資金を追加」から登録してください。</p>}
-      {balances.data.filter((f) => f.active).map((f) => {
-        const total = f.income || 1
-        return (
-          <section className="fund" key={f.id}>
-            <div className="fh"><span>{f.name}</span><small>使える残高</small></div>
-            <p className="amt">{yen(f.available)}</p>
-            <div className="bar"><i className="sp" style={{ width: `${(f.spent / total) * 100}%` }} /><i className="rs" style={{ width: `${(f.reserved / total) * 100}%` }} /><i className="av" style={{ width: `${(Math.max(0, f.available) / total) * 100}%` }} /></div>
-            <div className="lg">
-              <div><i className="sp" />支出済み<b>{yen(f.spent)}</b></div>
-              <div><i className="rs" />予約中<b>{yen(f.reserved)}</b></div>
-              <div><i className="av" />使える残高<b>{yen(f.available)}</b></div>
-            </div>
-            <p className="mute" style={{ margin: '8px 0 0' }}>入金 {yen(f.income)} − 支出済み − 予約中</p>
-          </section>
-        )
-      })}
+      {all.length === 0 && <p className="empty" style={{ marginTop: 16 }}>資金がまだ登録されていません。下の「資金を追加」から登録してください。</p>}
+      {active.map(card)}
+      {inactive.length > 0 && <details><summary>使わなくなった資金（{inactive.length}）</summary>{inactive.map(card)}</details>}
       {me.canApprove && (
         <details style={{ marginTop: 12 }}>
           <summary>入金を記録する</summary>
           <label className="fld"><span>資金</span><select value={fund} onChange={(e) => setFund(e.target.value)}>
-            <option value="">選んでください</option>{balances.data.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
+            <option value="">選んでください</option>{active.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
           <label className="fld"><span>金額（円）</span><input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
           <label className="fld"><span>メモ</span><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="例：前期 部費集金" /></label>
           <label className="consent"><input type="checkbox" checked={cash} onChange={(e) => setCash(e.target.checked)} /><span>現金として金庫に入れた（照合の対象にする）</span></label>
-          <button className="big" disabled={!fund || !(toNum(amount) > 0)} onClick={async () => {
-            try { await rpc('record_income', { p_fund_id: fund, p_amount: toNum(amount), p_note: note, p_into_cash: cash }); toast('入金を記録しました'); setAmount(''); setNote(''); reload() } catch (e) { toast((e as Error).message) }
-          }}>記録する</button>
+          <button className="big" disabled={!fund || !(toNum(amount) > 0)} onClick={() =>
+            run('record_income', { p_fund_id: fund, p_amount: toNum(amount), p_note: note, p_into_cash: cash }, '入金を記録しました', () => { setAmount(''); setNote('') })}>記録する</button>
+        </details>
+      )}
+      {me.canApprove && (
+        <details>
+          <summary>調整を記録する（ほかの方法で直せない誤り）</summary>
+          <p className="note">入金の打ち間違いは、下の「台帳を見る」から入金を取り消してください。承認や現金渡しの誤りは、その申請の画面から取り消せます。それ以外（精算の誤り、端数、紛失など）をここで直します。</p>
+          <label className="fld"><span>資金</span><select value={adj.fund} onChange={(e) => setAdj({ ...adj, fund: e.target.value })}>
+            <option value="">選んでください</option>{active.map((f) => <option key={f.id} value={f.id}>{f.name}（使える {yen(f.available)}）</option>)}</select></label>
+          <div className="seg" style={{ marginTop: 12 }}>
+            <button className={adj.dir === 'minus' ? 'on' : ''} onClick={() => setAdj({ ...adj, dir: 'minus' })}>減らす</button>
+            <button className={adj.dir === 'plus' ? 'on' : ''} onClick={() => setAdj({ ...adj, dir: 'plus' })}>増やす</button>
+          </div>
+          <label className="fld"><span>金額（円）</span><input inputMode="numeric" value={adj.amount} onChange={(e) => setAdj({ ...adj, amount: e.target.value })} /></label>
+          <label className="fld"><span>理由（記録に残ります）</span><input value={adj.reason} onChange={(e) => setAdj({ ...adj, reason: e.target.value })} placeholder="例：11月の精算で使った額を100円多く記録した" /></label>
+          <label className="consent"><input type="checkbox" checked={adj.cash} onChange={(e) => setAdj({ ...adj, cash: e.target.checked })} /><span>金庫の現金も{adj.dir === 'plus' ? '増えた' : '減った'}（照合の対象にする）</span></label>
+          <button className="big" disabled={!adj.fund || !(toNum(adj.amount) > 0) || !adj.reason.trim()} onClick={() =>
+            run('record_adjustment', { p_fund_id: adj.fund, p_direction: adj.dir, p_amount: toNum(adj.amount), p_reason: adj.reason, p_cash: adj.cash }, '調整を記録しました',
+              () => setAdj({ ...adj, amount: '', reason: '' }))}>調整を記録する</button>
+        </details>
+      )}
+      {me.canApprove && (
+        <details>
+          <summary>年度の繰越</summary>
+          <p className="note">先に新しい年度の資金を「資金を追加」で作ってから、残りを移します。援助金の余りは学校への返納が必要な場合があるので、繰り越す前に確認してください。</p>
+          <label className="fld"><span>繰り越す元</span><select value={co.from} onChange={(e) => {
+            const f = all.find((x) => x.id === e.target.value)
+            setCo({ ...co, from: e.target.value, amount: f ? String(Math.max(0, f.available)) : '' })
+          }}><option value="">選んでください</option>{active.map((f) => <option key={f.id} value={f.id}>{f.name}（使える {yen(f.available)}）</option>)}</select></label>
+          <label className="fld"><span>繰り越す先</span><select value={co.to} onChange={(e) => setCo({ ...co, to: e.target.value })}>
+            <option value="">選んでください</option>{active.filter((f) => f.id !== co.from).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
+          <label className="fld"><span>金額（円）</span><input inputMode="numeric" value={co.amount} onChange={(e) => setCo({ ...co, amount: e.target.value })} /></label>
+          {fromFund && fromFund.reserved > 0 && <p className="err">繰り越す元に、まだ精算していない予約が {yen(fromFund.reserved)} あります。精算が済んでから残りを繰り越すと確実です。</p>}
+          <label className="fld"><span>メモ</span><input value={co.note} onChange={(e) => setCo({ ...co, note: e.target.value })} placeholder="例：2026年度の繰越" /></label>
+          <label className="consent"><input type="checkbox" checked={co.close} onChange={(e) => setCo({ ...co, close: e.target.checked })} /><span>繰り越したあと、元の資金を使わなくする（承認の候補に出なくなる）</span></label>
+          <button className="big" disabled={!co.from || !co.to || !(toNum(co.amount) > 0)} onClick={() =>
+            run('carry_over', { p_from: co.from, p_to: co.to, p_amount: toNum(co.amount), p_note: co.note, p_close_from: co.close }, '繰り越しました',
+              () => setCo({ from: '', to: '', amount: '', note: '', close: true }))}>繰り越す</button>
         </details>
       )}
       {me.canApprove && (
@@ -172,11 +228,19 @@ function Funds() {
       )}
       <details>
         <summary>台帳を見る</summary>
-        {(ledger.data ?? []).map((l) => (
-          <div className="lr" key={l.id}>
-            <span>{{ income: '入金', reserve: '予約', release: '予約解除', spend: '支出' }[l.kind]}</span>
-            <span>{nameOf(l.fund_id)}・{l.note}</span>
-            <b>{l.kind === 'income' || l.kind === 'release' ? '+' : '−'}{yen(l.amount)}</b>
+        {me.canApprove && <label className="consent" style={{ marginTop: 4 }}><input type="checkbox" checked={revCash} onChange={(e) => setRevCash(e.target.checked)} /><span>入金を取り消すとき、金庫の現金からも差し引く</span></label>}
+        {(ledger.data ?? []).slice(0, 60).map((l) => (
+          <div key={l.id} style={{ borderBottom: '1px solid var(--line)', padding: '6px 0' }}>
+            <div className="lr" style={{ borderBottom: 0, padding: 0 }}>
+              <span>{KIND_LABEL[l.kind]}</span>
+              <span>{nameOf(l.fund_id)}・{l.note}{l.reason ? `（${l.reason}）` : ''}</span>
+              <b>{PLUS.includes(l.kind) ? '+' : '−'}{yen(l.amount)}</b>
+            </div>
+            {me.canApprove && l.kind === 'income' && !reversed.has(l.id) && (
+              <ReasonAction label="この入金を取り消す" confirmLabel="取り消す" placeholder="例：金額の打ち間違い"
+                onSubmit={(reason) => run('reverse_income', { p_ledger_id: l.id, p_reason: reason, p_from_cash: revCash }, '入金を取り消しました。正しい額で入金し直してください')} />
+            )}
+            {l.kind === 'income' && reversed.has(l.id) && <small className="mute">取り消し済み</small>}
           </div>
         ))}
       </details>
@@ -190,9 +254,53 @@ function Recon() {
   const book = useAsync(() => api.cashBook(), [])
   const hist = useAsync(() => api.reconciliations(), [])
   const [actual, setActual] = useState('')
+  const [busy, setBusy] = useState(false)
   if (book.error) return <ErrorBox message={book.error} onRetry={book.reload} />
   if (book.data === undefined) return <Loading />
   const diff = actual ? toNum(actual) - book.data : null
+  const stamp = todayISO()
+  const exportCsv = async (kind: 'requests' | 'ledger' | 'cash' | 'loans') => {
+    setBusy(true)
+    try {
+      if (kind === 'requests') {
+        const [rows, funds] = await Promise.all([api.allRequests(), api.funds()])
+        const fname = (id: string) => funds.find((f) => f.id === id)?.name ?? ''
+        downloadCsv(`tech-kaikei_requests_${stamp}.csv`, toCsv(
+          ['申請日', '申請者', '種類', '品目', '店名', '購入日', '申請額', '渡した額', '使った額', '余りの返却', '資金', '状態', '理由', '学校への提出期限'],
+          rows.map((r) => {
+            const st = settlementOf(r)
+            return [r.created_at.slice(0, 10), r.applicant?.name ?? '', r.type === 'advance' ? '補助申請' : '立替精算', r.title, r.store, r.purchase_date,
+              r.amount_requested, r.request_allocations.length ? given(r) : null, r.used_amount, st ? st.returned_amount : null,
+              r.request_allocations.map((a) => `${fname(a.fund_id)} ${a.amount}`).join(' / '), STATUS_LABEL[r.status], r.decision_reason, r.school_due]
+          })))
+      }
+      if (kind === 'ledger') {
+        const [rows, funds] = await Promise.all([api.ledger(), api.funds()])
+        const fname = (id: string) => funds.find((f) => f.id === id)?.name ?? ''
+        downloadCsv(`tech-kaikei_ledger_${stamp}.csv`, toCsv(['日時', '資金', '種類', '金額（増減）', 'メモ', '理由'],
+          [...rows].reverse().map((l) => [l.created_at.replace('T', ' ').slice(0, 19), fname(l.fund_id), KIND_LABEL[l.kind],
+            PLUS.includes(l.kind) ? l.amount : -l.amount, l.note, l.reason])))
+      }
+      if (kind === 'cash') {
+        const rows = await api.cashEntries()
+        let bal = 0
+        downloadCsv(`tech-kaikei_cash_${stamp}.csv`, toCsv(['日時', '入出', '金額', '残高', 'メモ'],
+          rows.map((c) => { bal += c.direction === 'in' ? c.amount : -c.amount; return [c.created_at.replace('T', ' ').slice(0, 19), c.direction === 'in' ? '入' : '出', c.amount, bal, c.note] })))
+      }
+      if (kind === 'loans') {
+        const [rows, names] = await Promise.all([api.loans(), api.memberNames()])
+        const n = (id: string) => names.find((x) => x.id === id)?.name ?? ''
+        downloadCsv(`tech-kaikei_loans_${stamp}.csv`, toCsv(['登録日', '貸した人', '借りた人', '金額', 'メモ', '状態'],
+          rows.map((l) => [l.created_at.slice(0, 10), n(l.lender_id), n(l.borrower_id), l.amount, l.note,
+            ({ proposed: '確認待ち', approved: '未精算', denied: '取り消し', repay_claimed: '返済確認待ち', settled: '精算済み' } as const)[l.status]])))
+      }
+      toast('書き出しました')
+    } catch (e) {
+      toast((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <>
       <p className="mute" style={{ marginTop: 14 }}>帳簿上の金庫残高</p>
@@ -211,6 +319,14 @@ function Recon() {
         const d = h.actual_amount - h.book_amount
         return <div className="lr" key={h.id}><span>{md(h.created_at)}</span><span>帳簿 {yen(h.book_amount)}</span><b style={{ color: d ? 'var(--warn)' : undefined }}>{d === 0 ? '差額なし' : `${d > 0 ? '+' : '−'}${yen(Math.abs(d))}`}</b></div>
       })}
+      <h3>データの書き出し（CSV）</h3>
+      <p className="note" style={{ marginTop: 0 }}>Excelやスプレッドシートで開けます。学校への報告や、月に1回の控えの保存に使ってください。ファイル名は tech-kaikei_（requests＝申請一覧／ledger＝資金の台帳／cash＝金庫の出納／loans＝貸し借り）_日付.csv です。</p>
+      <div className="two">
+        <button className="ghost" disabled={busy} onClick={() => exportCsv('requests')}>申請一覧</button>
+        <button className="ghost" disabled={busy} onClick={() => exportCsv('ledger')}>資金の台帳</button>
+        <button className="ghost" disabled={busy} onClick={() => exportCsv('cash')}>金庫の出納</button>
+        <button className="ghost" disabled={busy} onClick={() => exportCsv('loans')}>個人間の貸し借り</button>
+      </div>
     </>
   )
 }

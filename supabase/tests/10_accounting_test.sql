@@ -224,6 +224,76 @@ insert into public.members (user_id, email, name) values ('00000000-0000-0000-00
 reset role; select tst.login('c@ex.jp'); set role authenticated;
 select tst.ok((select count(*) from public.personal_debts) = 0, '関係ない部員には見えない');
 
+\echo '--- 記録の訂正・調整'
+:as_treasurer
+create temp table bal0 as select id, available, income from public.fund_balances;
+create temp table cash0 as select balance from public.cash_book;
+select public.record_income(tst.id('club'), 3000, 'うち間違い');
+select tst.put('wrong_income', null);
+create temp table wrong as select max(id) as id from public.fund_ledger where kind = 'income' and note = 'うち間違い';
+select tst.err(format($$select public.reverse_income(%s, '  ')$$, (select id from wrong)), '%理由%', '入金の取り消しには理由が必要');
+select public.reverse_income((select id from wrong), '金額の打ち間違い');
+select tst.ok((select available from public.fund_balances where id = tst.id('club')) = (select available from bal0 where id = tst.id('club')),
+  '入金を取り消すと使える残高が元に戻る');
+select tst.ok((select income from public.fund_balances where id = tst.id('club')) = (select income from bal0 where id = tst.id('club')),
+  '入金の合計からも差し引かれる');
+select tst.ok((select balance from public.cash_book) = (select balance from cash0), '金庫の帳簿残高も元に戻る');
+select tst.err(format($$select public.reverse_income(%s, '二回目')$$, (select id from wrong)), '%すでに取り消され%', '同じ入金は二回取り消せない');
+select tst.err($$select public.reverse_income((select max(id) from public.fund_ledger where kind = 'spend'), 'x')$$, '%取り消せる入金%', '入金以外は取り消せない');
+:as_a
+select tst.err($$select public.reverse_income(1, 'x')$$, '%会計担当か部長%', '部員は入金を取り消せない');
+:as_treasurer
+select tst.err(format($$select public.record_adjustment(%L, 'minus', 99999999, '多すぎ')$$, tst.id('subsidy')), '%超えて減らす%', '残高を超える減額の調整はできない');
+select public.record_adjustment(tst.id('subsidy'), 'minus', 20, '端数の調整');
+select tst.ok((select available from public.fund_balances where id = tst.id('subsidy')) = (select available from bal0 where id = tst.id('subsidy')) - 20,
+  '調整で残高を減らせる');
+select tst.ok((select adjusted from public.fund_balances where id = tst.id('subsidy')) = -20, '調整の合計が見える');
+select tst.ok((select reason from public.fund_ledger where kind = 'adjust_minus' order by id desc limit 1) = '端数の調整', '調整の理由が台帳に残る');
+
+\echo '--- 承認・現金渡しの取り消し'
+select tst.err(format($$select public.cancel_approval(%L, '確認')$$, tst.id('r_own')), '%自分の申請%', '会計担当は自分の申請の承認を取り消せない');
+:as_president
+select public.cancel_approval(tst.id('r_own'), '金額を確認したい');
+select tst.ok((select status = 'returned' and decision_reason = '金額を確認したい' from public.requests where id = tst.id('r_own')),
+  '承認を取り消すと理由つきで差し戻しになる');
+select tst.ok((select reserved from public.fund_balances where id = tst.id('club')) = 0, '承認を取り消すと予約が解除される');
+:as_a
+select tst.put('r_c', public.submit_request('reimburse', 'USBハブ', 700, 'Amazon', current_date, tst.id('cat_equip'), '{"kind":"electronic","amount":700}'));
+:as_treasurer
+select public.approve_request(tst.id('r_c'), jsonb_build_array(jsonb_build_object('fund_id', tst.id('club'), 'amount', 700)));
+create temp table cash1 as select balance from public.cash_book;
+:as_a
+create temp table c3 as select * from public.issue_handover_code(tst.id('r_c'));
+select tst.err(format($$select public.cancel_handover(%L, 'x')$$, tst.id('r_c')), '%会計担当か部長%', '（準備）部員は取り消せない');
+:as_treasurer
+select tst.ok(public.hand_cash(tst.id('r_c'), (select code from c3)) = 'ok', '現金を渡す');
+select tst.err(format($$select public.cancel_handover(%L, ' ')$$, tst.id('r_c')), '%理由%', '現金渡しの取り消しには理由が必要');
+select public.cancel_handover(tst.id('r_c'), '別の人に渡してしまった');
+select tst.ok((select status from public.requests where id = tst.id('r_c')) = 'approved', '取り消すと現金渡し待ちに戻る');
+select tst.ok((select balance from public.cash_book) = (select balance from cash1), '金庫の帳簿残高も元に戻る');
+:as_a
+create temp table c4 as select * from public.issue_handover_code(tst.id('r_c'));
+:as_treasurer
+select tst.ok(public.hand_cash(tst.id('r_c'), (select code from c4)) = 'ok', '取り消し後にもう一度渡せる');
+:as_a
+select public.confirm_received(tst.id('r_c'));
+:as_treasurer
+select tst.err(format($$select public.cancel_handover(%L, '遅い')$$, tst.id('r_c')), '%受け取りを確認する前%', '受け取り確認の後は取り消せない');
+select tst.ok((select count(*) from public.cash_payouts where request_id = tst.id('r_c') and cancelled_at is not null) = 1, '取り消した現金渡しは記録に残る');
+
+\echo '--- 年度の繰越'
+with f as (insert into public.funds (name, kind, fiscal_year) values ('部費 2027', 'club_fee', 2027) returning id)
+select tst.put('club27', id) from f;
+create temp table before_carry as select available from public.fund_balances where id = tst.id('club');
+select tst.err(format($$select public.carry_over(%L, %L, %s)$$, tst.id('club'), tst.id('club27'), (select available + 1 from before_carry)),
+  '%超えています%', '残高を超えて繰り越せない');
+select public.carry_over(tst.id('club'), tst.id('club27'), (select available from before_carry), '2026年度の繰越', true);
+select tst.ok((select available from public.fund_balances where id = tst.id('club')) = 0, '繰り越すと元の資金は0円');
+select tst.ok((select available from public.fund_balances where id = tst.id('club27')) = (select available from before_carry), '新しい資金に同じ額が入る');
+select tst.ok(not (select active from public.funds where id = tst.id('club')), '元の資金を使わなくできる');
+:as_a
+select tst.err(format($$select public.carry_over(%L, %L, 1)$$, tst.id('club27'), tst.id('club')), '%会計担当か部長%', '部員は繰り越せない');
+
 \echo '--- 名簿の管理と履歴'
 :as_treasurer
 update public.members set roles = '{officer,treasurer,president}' where email = 'treas@ex.jp';

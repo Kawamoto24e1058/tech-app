@@ -40,7 +40,7 @@ export type Req = {
 
 export type FundBalance = {
   id: string; name: string; kind: 'club_fee' | 'subsidy'; fiscal_year: number; active: boolean
-  income: number; spent: number; reserved: number; available: number
+  income: number; spent: number; reserved: number; available: number; adjusted: number
 }
 export type Fund = { id: string; name: string; kind: 'club_fee' | 'subsidy'; fiscal_year: number; active: boolean }
 export type Category = { id: string; name: string; subsidy_eligible: boolean; sort: number }
@@ -52,4 +52,9 @@ export type Loan = {
 export type MemberRow = {
   id: string; email: string; name: string; grade: string | null; roles: Role[]; active: boolean; user_id: string | null
 }
-export type LedgerRow = { id: number; fund_id: string; kind: 'income' | 'reserve' | 'release' | 'spend'; amount: number; note: string | null; created_at: string }
+export type LedgerKind = 'income' | 'reserve' | 'release' | 'spend' | 'income_reversal' | 'adjust_plus' | 'adjust_minus' | 'transfer_in' | 'transfer_out'
+export type LedgerRow = {
+  id: number; fund_id: string; request_id: string | null; kind: LedgerKind; amount: number
+  note: string | null; reason: string | null; corrects_id: number | null; created_at: string
+}
+export type CashRow = { id: number; direction: 'in' | 'out'; amount: number; note: string | null; created_at: string }

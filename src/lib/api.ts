@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import type { Category, Fund, FundBalance, LedgerRow, Loan, MemberRow, Req, RequestStatus } from './types'
+import type { CashRow, Category, Fund, FundBalance, LedgerRow, Loan, MemberRow, Req, RequestStatus } from './types'
 
 export async function rpc<T = void>(fn: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.rpc(fn, args)
@@ -35,7 +35,9 @@ export const api = {
   categories: () => q<Category[]>(supabase.from('categories').select('*').order('sort')),
   funds: () => q<Fund[]>(supabase.from('funds').select('*').order('fiscal_year', { ascending: false })),
   balances: () => q<FundBalance[]>(supabase.from('fund_balances').select('*')),
-  ledger: () => q<LedgerRow[]>(supabase.from('fund_ledger').select('*').order('id', { ascending: false }).limit(40)),
+  ledger: () => q<LedgerRow[]>(supabase.from('fund_ledger').select('*').order('id', { ascending: false }).limit(1000)),
+  cashEntries: () => q<CashRow[]>(supabase.from('cash_entries').select('*').order('id', { ascending: true }).limit(5000)),
+  allRequests: () => q<Req[]>(supabase.from('requests').select(REQ).order('created_at', { ascending: true }).limit(5000)),
   cashBook: async () => (await q<{ balance: number }[]>(supabase.from('cash_book').select('balance')))[0]?.balance ?? 0,
   reconciliations: () =>
     q<{ id: string; book_amount: number; actual_amount: number; created_at: string }[]>(
