@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ErrorBox, Loading, Steps, TabBar, Todo, useToast } from '../components/ui'
 import { api, rpc } from '../lib/api'
+import { supabase } from '../lib/supabase'
 import { daysAgo, daysUntil, given, nextLine, yen } from '../lib/format'
 import { useAsync, useMe } from '../lib/hooks'
 import type { Loan, Req } from '../lib/types'
@@ -56,6 +57,10 @@ export default function Home() {
           <span>未精算</span>
           <b>{myLoans.filter((l) => !['settled', 'denied'].includes(l.status)).length}件</b>
         </Link>
+        <div style={{ marginTop: 28, paddingTop: 16, borderTop: '1px solid var(--line)' }}>
+          <p className="mute" style={{ margin: 0 }}>ログイン中：{me.email}</p>
+          <button className="ghost" onClick={() => supabase.auth.signOut()}>ログアウト</button>
+        </div>
       </div>
       <TabBar />
     </>

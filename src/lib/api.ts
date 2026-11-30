@@ -50,6 +50,8 @@ export const api = {
   saveSetting: (key: string, value: number) => q(supabase.from('app_settings').update({ value }).eq('key', key).select()),
   addMember: (m: { email: string; name: string; grade: string | null; roles: string[] }) =>
     q(supabase.from('members').insert({ ...m, email: m.email.trim().toLowerCase() }).select()),
+  addMembers: (rows: { email: string; name: string; grade: string | null }[]) =>
+    q(supabase.from('members').insert(rows.map((r) => ({ ...r, email: r.email.trim().toLowerCase(), roles: [] }))).select('id')),
   updateMember: (id: string, patch: Partial<Pick<MemberRow, 'roles' | 'active' | 'name' | 'grade'>>) =>
     q(supabase.from('members').update(patch).eq('id', id).select()),
   addFund: (f: { name: string; kind: Fund['kind']; fiscal_year: number }) => q(supabase.from('funds').insert(f).select()),

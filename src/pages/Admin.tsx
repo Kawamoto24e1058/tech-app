@@ -4,6 +4,7 @@ import { ErrorBox, Loading, ReasonAction, TabBar, useToast } from '../components
 import { api, rpc } from '../lib/api'
 import { daysAgo, daysUntil, given, md, settlementOf, STATUS_LABEL, toNum, todayISO, yen } from '../lib/format'
 import { downloadCsv, toCsv } from '../lib/csv'
+import { parseMemberLines } from '../lib/members'
 import { useAsync, useMe } from '../lib/hooks'
 import type { FundBalance, LedgerKind, Req, Role } from '../lib/types'
 
@@ -340,6 +341,7 @@ function Members() {
   const settings = useAsync(() => api.settings(), [])
   const [nm, setNm] = useState({ name: '', email: '', grade: '' })
   const [edit, setEdit] = useState<{ id: string; name: string; grade: string } | null>(null)
+  const [bulk, setBulk] = useState('')
   if (list.error) return <ErrorBox message={list.error} onRetry={list.reload} />
   if (!list.data) return <Loading />
   const save = async (fn: () => Promise<unknown>, msg: string) => {
@@ -358,6 +360,27 @@ function Members() {
             save(() => api.addMember({ name: nm.name.trim(), email: nm.email, grade: nm.grade.trim() || null, roles: [] }).then(() => setNm({ name: '', email: '', grade: '' })), '追加しました')}>追加する</button>
         </details>
       )}
+      {me.isPresident && (() => {
+        const parsed = parseMemberLines(bulk, list.data.map((m) => m.email))
+        return (
+          <details>
+            <summary>まとめて追加</summary>
+            <p className="note">1行に1人、「名前, メール, 学年」の順で貼り付けます（学年は省略可）。スプレッドシートから2〜3列をコピーして貼っても大丈夫です。メールは本人がログインに使うGoogleアカウントにしてください。</p>
+            <label className="fld"><span>名簿</span>
+              <textarea rows={6} value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder={'山田 葵, 25j0001@andrew.ac.jp, 1年\n田中 陽菜, 25j0002@andrew.ac.jp, 1年'} /></label>
+            {bulk.trim() && (
+              <div className="note">
+                <b>{parsed.ok.length}人</b>を追加します。
+                {parsed.duplicates.length > 0 && <>登録済み・重複の {parsed.duplicates.length}件は飛ばします。</>}
+                {parsed.errors.map((e) => <div key={e.line} className="err">{e.line}行目：{e.reason}（{e.text}）</div>)}
+              </div>
+            )}
+            <button className="big" disabled={parsed.ok.length === 0 || parsed.errors.length > 0} onClick={() =>
+              save(() => api.addMembers(parsed.ok).then(() => setBulk('')), `${parsed.ok.length}人を追加しました`)}>
+              {parsed.errors.length > 0 ? 'エラーの行を直してください' : `${parsed.ok.length}人を追加する`}</button>
+          </details>
+        )
+      })()}
       <h3>部員 {list.data.filter((m) => m.active).length}人</h3>
       {list.data.map((m) => (
         <div className="mrow" key={m.id} style={m.active ? undefined : { opacity: 0.5 }}>
