@@ -57,6 +57,8 @@ h3{font-size:15px;margin:22px 0 8px;color:var(--mute);font-weight:700}
 .b2{background:transparent;border:1.5px solid currentColor;color:inherit}
 .big{display:block;width:100%;min-height:56px;border:0;border-radius:14px;background:var(--pri);color:var(--on);font-size:17px;font-weight:700;margin:14px 0}
 .big:disabled{opacity:.4;cursor:not-allowed}
+.lnk{display:block;border:0;background:none;color:var(--pri);font-weight:700;padding:10px 0;font-size:15px}
+summary{cursor:pointer;color:var(--pri);font-weight:700;padding:6px 0}
 .ghost{display:block;width:100%;min-height:46px;border:1.5px solid var(--line);border-radius:12px;background:none;font-weight:700;margin-top:10px}
 .ghost.dang{color:var(--warn)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -182,7 +184,7 @@ blockquote{margin:0;font-size:22px;font-weight:800;line-height:1.35;letter-spaci
 
 <header class="band top"><div class="wrap">
 <h1>テック部 会計アプリ 試作</h1>
-<p>設計書（会計v1）の申請・承認・現金渡し・精算・貸し借りを、スマホで操作できる形にした試作です。役割を切り替えれば、部員と会計担当の両方の画面を通しで試せます。</p>
+<p>設計書（会計v1）の試作。役割を切り替えて、申請から精算まで試せます。</p>
 </div></header>
 
 <main class="band stage"><div class="grid">
@@ -190,16 +192,16 @@ blockquote{margin:0;font-size:22px;font-weight:800;line-height:1.35;letter-spaci
 <aside class="panel">
 <section><h2>役割を切り替える</h2>
 <div class="seg" id="roles"><button data-a="role" data-k="member">部員（山田）</button><button data-a="role" data-k="treasurer">会計担当（佐藤）</button></div>
-<p>部員で申請したあと会計担当に切り替えると、承認・資金の割り当て・現金渡しまで続けて試せます。</p></section>
+</section>
 <section><h2>試してもらう課題</h2>
 <blockquote>今日買った備品の立替を申請してください</blockquote>
-<p>操作の説明はせず、この一文だけを伝えます。「お金を申請する」を押した時点で計測が始まり、画面ごとの所要時間と「戻る」の回数を記録します。</p>
+<p>説明はせず、この一文だけ伝えます。申請ボタンを押すと計測が始まります。</p>
 <div id="measure"></div></section>
 <section><h2>うまくいかない場面</h2>
 <label class="ck"><input type="checkbox" id="ocrfail"> 領収書の読み取り失敗を再現する</label>
-<p>同じサンプル領収書を2回送ると、二重申請の警告が出ます。</p></section>
+</section>
 <section><button class="reset" id="resetb" data-a="reset">初期データに戻す</button>
-<p>試作のため、データはこのブラウザの中にだけ保存され、通知やメールは送信されません。人名・金額・店名はすべてサンプルです。領収書の読み取りは擬似的な処理です。</p></section>
+<p>データはこのブラウザ内だけに保存され、通知は送られません。人名・金額はサンプルです。</p></section>
 </aside>
 </div></main>
 
@@ -299,8 +301,8 @@ function qr(seed){const tick=Math.floor(Date.now()/30000);let s=1;for(const c of
  return `<svg class="qr" viewBox="-2 -2 ${N+4} ${N+4}" role="img" aria-label="本人確認用QR"><rect x="-2" y="-2" width="${N+4}" height="${N+4}" fill="#fff" rx="1"/><g fill="#111">${m}${F(0,0)}${F(N-7,0)}${F(0,N-7)}</g></svg>`;}
 
 const head=(t,right)=>`<div class="hd"><button class="bk" data-a="back">‹ 戻る</button><b>${t}</b>${right||'<span></span>'}</div>`;
-const card=(t,s,b,cls)=>`<section class="todo ${cls||''}"><small>いまやること</small><h4>${t}</h4><p>${s}</p>${b?`<div class="btns">${b}</div>`:''}</section>`;
-const reqCard=r=>`<div class="rq" role="button" tabindex="0" data-a="open" data-v="req" data-id="${r.id}"><div class="rqh"><span>${esc(r.item)}</span><b>${yen(r.alloc?allocSum(r):r.amount)}</b></div>${steps(r)}<p class="nx">${esc(nextLine(r))}</p></div>`;
+const card=(t,s,b,cls)=>`<section class="todo ${cls||''}"><small>いまやること</small><h4>${t}</h4>${s?`<p>${s}</p>`:''}${b?`<div class="btns">${b}</div>`:''}</section>`;
+const reqCard=r=>`<div class="rq" role="button" tabindex="0" data-a="open" data-v="req" data-id="${r.id}"><div class="rqh"><span>${esc(r.item)}</span><b>${yen(r.alloc?allocSum(r):r.amount)}</b></div>${steps(r)}</div>`;
 
 function todoFor(id){
  const L=D.loans.find(l=>l.to===id&&l.status==='proposed');
@@ -309,7 +311,7 @@ function todoFor(id){
  if(r=mine.find(r=>r.status==='handed'))return card('現金を受け取ったら押してください',`${esc(r.item)}　${yen(allocSum(r))}`,`<button class="b1" data-a="gotCash" data-id="${r.id}">受け取りました</button>`);
  if(r=mine.find(r=>r.status==='paid'))return card(`領収書を出してください（あと${r.due}日）`,esc(r.item),`<button class="b1" data-a="open" data-v="rcpt" data-id="${r.id}">領収書を出す</button>`,r.due<=2?'warn':'');
  if(r=mine.find(r=>r.status==='returned'))return card('差し戻されました',`理由：${esc(r.reason)}`,`<button class="b1" data-a="fix" data-id="${r.id}">直して送る</button>`);
- if(r=mine.find(r=>r.status==='receipt'&&allocSum(r)-r.used>0))return card(`余り${yen(allocSum(r)-r.used)}を会計担当に返してください`,esc(r.item)+'　会計担当が受け取ると完了します','');
+ if(r=mine.find(r=>r.status==='receipt'&&allocSum(r)-r.used>0))return card(`余り${yen(allocSum(r)-r.used)}を会計担当に返してください`,esc(r.item),'');
  if(r=mine.find(r=>r.status==='approved'))return card('承認されました。現金を受け取ってください',`会計担当にQRを見せます　${yen(allocSum(r))}`,`<button class="b1" data-a="open" data-v="req" data-id="${r.id}">QRを表示</button>`);
  const L2=D.loans.find(l=>l.from===id&&l.status==='repay');
  if(L2)return card('返してもらいましたか？',`${esc(sn(L2.to))}さんが${yen(L2.amount)}を「返した」と入力しました`,`<button class="b1" data-a="loan" data-k="done" data-id="${L2.id}">受け取った</button>`);
@@ -321,7 +323,7 @@ TAB.home=()=>{const id=me();let top='';
   top=`<section class="todo ${old>=3?'warn':''}"><small>会計担当</small><h4>承認待ち ${pend.length}件</h4><p>${pend.length?'最も古いのが'+(old?old+'日前':'今日'):'確認待ちの申請はありません'}</p><div class="btns"><button class="b1" data-a="goadmin" data-k="queue">確認する</button></div></section>
   <div class="mini"><button data-a="goadmin" data-k="cash"><b>${D.req.filter(r=>r.status==='approved').length}</b>現金渡し待ち</button><button data-a="goadmin" data-k="cash"><b>${D.req.filter(r=>r.status==='receipt').length}</b>精算待ち</button></div>`;
   const t=todoFor(id);if(t)top+='<div style="margin-top:10px">'+t+'</div>';}
- else top=todoFor(id)||card('いまやることはありません','申請するときは下のボタンから','','calm');
+ else top=todoFor(id)||card('いまやることはありません','','','calm');
  const mine=D.req.filter(r=>r.by===id&&!['settled','rejected','withdrawn'].includes(r.status));
  const open=D.loans.filter(l=>(l.from===id||l.to===id)&&!['settled','denied'].includes(l.status));
  return `<div class="scr"><div class="ttl"><small>${esc(P[id])}さん</small><h2>ホーム</h2></div>${top}
@@ -344,7 +346,7 @@ TAB.loans=()=>{const id=me();const mine=D.loans.filter(l=>l.from===id||l.to===id
  <h3>未精算</h3>${open.length?open.map(l=>loanRow(l,id)).join(''):'<p class="empty">未精算はありません</p>'}
  ${done.length?'<h3>精算済み・取り消し</h3>'+done.map(l=>loanRow(l,id)).join(''):''}`;
  if(U.role==='treasurer'){const o=D.loans.filter(l=>l.from!==id&&l.to!==id);
-  h+=`<h3>部員全体（幹部のみ閲覧）</h3><p class="mute">問題が起きたときの確認用です。幹部への通知は送られません。</p>`+o.map(l=>`<div class="lo"><div class="loh"><span>${esc(sn(l.from))} → ${esc(sn(l.to))}</span><b>${yen(l.amount)}</b></div><p>${ago(l.day)}・${{proposed:'確認待ち',approved:'未精算',repay:'返済確認待ち',settled:'精算済み',denied:'取り消し'}[l.status]}</p></div>`).join('');}
+  h+=`<h3>部員全体（幹部のみ閲覧）</h3>`+o.map(l=>`<div class="lo"><div class="loh"><span>${esc(sn(l.from))} → ${esc(sn(l.to))}</span><b>${yen(l.amount)}</b></div><p>${ago(l.day)}・${{proposed:'確認待ち',approved:'未精算',repay:'返済確認待ち',settled:'精算済み',denied:'取り消し'}[l.status]}</p></div>`).join('');}
  return h+'</div>';};
 
 TAB.admin=()=>{const seg=[['queue','承認'],['cash','現金・精算'],['funds','残高'],['recon','照合']];
@@ -352,18 +354,18 @@ TAB.admin=()=>{const seg=[['queue','承認'],['cash','現金・精算'],['funds'
  if(a==='queue'){const p=D.req.filter(r=>r.status==='pending').sort((x,y)=>x.day-y.day);const ret=D.req.filter(r=>r.status==='returned');
   c=(p.length?p.map(r=>`<div class="li" data-a="open" data-v="review" data-id="${r.id}"><span><span class="chip">${r.type==='advance'?'補助':'立替'}</span>${esc(r.item)}</span><b>${yen(r.amount)}</b><small>${esc(P[r.by])}${r.by===me()?'　<span class="chip w">自分の申請</span>':''}${r.type==='reimburse'&&!r.rec?'　<span class="chip w">領収書あとで</span>':''}</small><small class="stale ${-r.day>=3?'w':''}">${-r.day?(-r.day)+'日待ち':'今日'}</small></div>`).join(''):'<p class="empty">確認待ちの申請はありません</p>')
    +(ret.length?'<h3>差し戻し中</h3>'+ret.map(r=>`<div class="li"><span>${esc(r.item)}</span><b>${yen(r.amount)}</b><small>${esc(P[r.by])}・${esc(r.reason)}</small></div>`).join(''):'');}
- if(a==='cash'){const grp=(t,list,v,sub)=>`<h3>${t}</h3>`+(list.length?list.map(r=>`<div class="li" ${v?`data-a="open" data-v="${v}" data-id="${r.id}"`:''}><span>${esc(r.item)}</span><b>${yen(allocSum(r))}</b><small>${esc(P[r.by])}</small><small class="stale">${sub(r)}</small></div>`).join(''):'<p class="empty">なし</p>');
+ if(a==='cash'){const grp=(t,list,v,sub)=>!list.length?'':`<h3>${t}</h3>`+(list.length?list.map(r=>`<div class="li" ${v?`data-a="open" data-v="${v}" data-id="${r.id}"`:''}><span>${esc(r.item)}</span><b>${yen(allocSum(r))}</b><small>${esc(P[r.by])}</small><small class="stale">${sub(r)}</small></div>`).join(''):'<p class="empty">なし</p>');
   const orig=D.req.filter(r=>r.status==='settled'&&r.type==='reimburse'&&r.rec&&r.rec.kind==='paper'&&r.origAt==null);
   c=grp('現金渡し待ち',D.req.filter(r=>r.status==='approved'),'hand',()=>'渡す ›')+grp('受け取り確認待ち',D.req.filter(r=>r.status==='handed'),null,()=>'部員の操作待ち')+grp('精算待ち（領収書提出済み）',D.req.filter(r=>r.status==='receipt'),'settle',r=>'余り '+yen(allocSum(r)-r.used))+grp('領収書待ち',D.req.filter(r=>r.status==='paid'),null,r=>'あと'+r.due+'日')
-   +grp('紙の原本が届いていない',orig,null,()=>'原本未受領');}
+   +grp('紙の原本が届いていない',orig,null,()=>'原本未受領');if(!c)c='<p class="empty" style="margin-top:16px">対応が必要なものはありません</p>';}
  if(a==='funds'){c=Object.keys(FUNDS).map(f=>{const b=bal(f),T=b.inc||1;
   return `<section class="fund"><div class="fh"><span>${FUNDS[f]}</span><small>使える残高</small></div><p class="amt">${yen(b.av)}</p><div class="bar"><i class="sp" style="width:${b.sp/T*100}%"></i><i class="rs" style="width:${b.rs/T*100}%"></i><i class="av" style="width:${Math.max(0,b.av)/T*100}%"></i></div>
-  <div class="lg"><div><i class="sp"></i>支出済み<b>${yen(b.sp)}</b></div><div><i class="rs"></i>予約中（承認済み・未精算）<b>${yen(b.rs)}</b></div><div><i class="av"></i>使える残高<b>${yen(b.av)}</b></div></div><p class="mute" style="margin:8px 0 0">入金 ${yen(b.inc)} − 支出済み − 予約中</p></section>`;}).join('')
-  +'<h3>台帳（新しい順）</h3>'+D.led.slice().reverse().slice(0,10).map(([f,k,am,n])=>`<div class="lr"><span>${{income:'入金',reserve:'予約',release:'予約解除',spend:'支出'}[k]}</span><span>${FUNDS[f].split(' ')[0]}・${esc(n)}</span><b>${k==='income'||k==='release'?'+':'−'}${yen(am)}</b></div>`).join('')
-  +'<p class="mute">残高は列として持たず、この台帳から毎回計算します。</p>';}
+  <div class="lg"><div><i class="sp"></i>支出済み<b>${yen(b.sp)}</b></div><div><i class="rs"></i>予約中<b>${yen(b.rs)}</b></div><div><i class="av"></i>使える残高<b>${yen(b.av)}</b></div></div><p class="mute" style="margin:8px 0 0">入金 ${yen(b.inc)} − 支出済み − 予約中</p></section>`;}).join('')
+  +'<details style="margin-top:16px"><summary>台帳を見る</summary>'+D.led.slice().reverse().slice(0,10).map(([f,k,am,n])=>`<div class="lr"><span>${{income:'入金',reserve:'予約',release:'予約解除',spend:'支出'}[k]}</span><span>${FUNDS[f].split(' ')[0]}・${esc(n)}</span><b>${k==='income'||k==='release'?'+':'−'}${yen(am)}</b></div>`).join('')
+  +'</details>';}
  if(a==='recon'){c=`<p class="mute" style="margin-top:14px">帳簿上の金庫残高</p><p class="amt">${yen(bookCash())}</p>
   <label class="fld"><span>金庫の実際の額</span><input id="actual" inputmode="numeric" placeholder="数えた金額"></label><p id="diff" class="note"></p>
-  <button class="big" data-a="recon">照合を記録する</button>${D.recon?`<p class="mute">前回の記録：差額 ${D.recon.diff>=0?'+':'−'}${yen(Math.abs(D.recon.diff))}</p>`:''}<p class="note">学校の会計と合わせる月次の照合は、会計担当と部長が行います。</p>`;}
+  <button class="big" data-a="recon">照合を記録する</button>${D.recon?`<p class="mute">前回の記録：差額 ${D.recon.diff>=0?'+':'−'}${yen(Math.abs(D.recon.diff))}</p>`:''}`;}
  return `<div class="scr"><div class="ttl"><h2>管理</h2></div><div class="seg">${seg.map(([k,l])=>`<button data-a="seg" data-k="${k}" class="${a===k?'on':''}">${l}</button>`).join('')}</div>${c}</div>`;};
 
 VIEW.req=v=>{const r=R(v.id);const mine=r.by===me();let x='';
@@ -373,36 +375,36 @@ VIEW.req=v=>{const r=R(v.id);const mine=r.by===me();let x='';
  if(mine&&r.status==='returned')x=`<button class="big" data-a="fix" data-id="${r.id}">直して送る</button>`;
  const ex=U.role==='treasurer'&&r.alloc?`<dt>資金</dt><dd>${r.alloc.map(([f,a])=>FUNDS[f].split(' ')[0]+' '+yen(a)).join('＋')}</dd>`:'';
  return head('申請の詳細')+`<div class="scr"><p class="kind">${r.type==='advance'?'これから買う（補助申請）':'もう買った（立替精算）'}</p><h2 class="item">${esc(r.item)}</h2><p class="amt">${yen(r.alloc?allocSum(r):r.amount)}</p>${steps(r)}<p class="nx">${esc(nextLine(r))}</p>${x}
- <dl class="kv"><dt>申請者</dt><dd>${esc(P[r.by])}</dd><dt>店</dt><dd>${esc(r.store||'—')}</dd><dt>日付</dt><dd>${md(r.date)}</dd><dt>申請日</dt><dd>${ago(r.day)}</dd>${r.used!=null?`<dt>使った額</dt><dd>${yen(r.used)}</dd>`:''}${ex}</dl>
- ${mine&&['pending','returned'].includes(r.status)?`<button class="ghost dang" data-a="withdraw" data-id="${r.id}">取り下げる</button><p class="note">承認前なので、取り下げてやり直せます。</p>`:''}</div>`;};
+ <dl class="kv"><dt>申請者</dt><dd>${esc(P[r.by])}</dd><dt>日付</dt><dd>${md(r.date)}</dd>${r.used!=null?`<dt>使った額</dt><dd>${yen(r.used)}</dd>`:''}${ex}</dl>
+ ${mine&&['pending','returned'].includes(r.status)?`<button class="ghost dang" data-a="withdraw" data-id="${r.id}">取り下げる</button>`:''}</div>`;};
 
 const q=t=>`<p class="q">${t}</p>`;
 const opt=(f,v,t,s)=>`<button class="choice" data-a="pick" data-f="${f}" data-val="${v}"><b>${t}</b>${s?`<span>${s}</span>`:''}</button>`;
 const actOpt=(a,t,s)=>`<button class="choice" data-a="${a}"><b>${t}</b><span>${s}</span></button>`;
 const fileOpt=(tg,t,s,acc,cap)=>`<label class="choice"><input type="file" hidden accept="${acc}" ${cap?'capture="environment"':''} data-file="${tg}"><b>${t}</b><span>${s}</span></label>`;
 VIEW.apply=v=>{const d=U.draft,s=v.step;
- if(s==='done')return `<div class="scr center"><div class="okmark">✓</div><p class="q">送信しました</p><p>会計担当が確認します。<br>承認されると通知が届きます。</p>${steps({type:d.type,status:'pending'})}<p class="note">ホームでいつでも進み具合を見られます。</p><button class="big" data-a="home">ホームへ</button></div>`;
+ if(s==='done')return `<div class="scr center"><div class="okmark">✓</div><p class="q">送信しました</p><p>承認されると通知が届きます。</p><button class="big" data-a="home">ホームへ</button></div>`;
  if(s==='personal')return head('')+`<div class="scr">${q('個人の買い物は、部のお金では精算できません')}<p>部員同士で立て替えたお金なら、貸し借りとして記録できます。</p><button class="big" data-a="loanNew">貸し借りを記録する</button><button class="ghost" data-a="home">ホームへ戻る</button></div>`;
  const hd=`<div class="hd"><button class="bk" data-a="back">‹ 戻る</button><b>${s}/5</b><button class="bk r" data-a="quit">やめる</button></div><div class="prog"><i style="width:${s*20}%"></i></div>`;
  let b='',f='';
- if(s===1)b=q('いつのお金ですか？')+opt('type','advance','これから買う','先に現金を受け取り、買ったあと領収書を出します')+opt('type','reimburse','もう買った','立て替えたお金を返してもらいます');
- if(s===2)b=q('何のために使いますか？')+opt('purpose','club','部の活動','備品・交通費・イベントなど')+opt('purpose','personal','個人の買い物','')+opt('purpose','loan','部員との貸し借り','部員に貸した・借りた');
+ if(s===1)b=q('いつのお金ですか？')+opt('type','advance','これから買う','')+opt('type','reimburse','もう買った','');
+ if(s===2)b=q('何のために使いますか？')+opt('purpose','club','部の活動','')+opt('purpose','personal','個人の買い物','')+opt('purpose','loan','部員との貸し借り','');
  if(s===3&&d.type==='advance'){b=q('何をいくらで買いますか？')+`<label class="fld"><span>品目</span><input data-f="item" value="${esc(d.item)}" placeholder="例：はんだごてセット"></label><label class="fld"><span>見積金額（円）</span><input class="amtin" data-f="amount" inputmode="numeric" value="${esc(d.amount)}" placeholder="0"></label><label class="fld"><span>買う予定の店（任意）</span><input data-f="store" value="${esc(d.store)}"></label><p class="err" id="err"></p>`;f='<button class="big" data-a="next">次へ</button>';}
- if(s===3&&d.type==='reimburse'){b=d.reading?`<div class="load"><div class="spin"></div>領収書を読み取っています…</div>`:q('領収書を出してください')+fileOpt('apply','撮影する','紙のレシートをカメラで撮ります','image/*',1)+fileOpt('apply','ファイルから選ぶ','電子領収書（PDF・画像）','image/*,application/pdf',0)+actOpt('sample','サンプル領収書で試す','試作用。撮影の代わりに使えます')+actOpt('later','あとで出す','手で入力し、7日以内に領収書を出します');}
+ if(s===3&&d.type==='reimburse'){b=d.reading?`<div class="load"><div class="spin"></div>領収書を読み取っています…</div>`:q('領収書を出してください')+fileOpt('apply','撮影する','','image/*',1)+fileOpt('apply','ファイルから選ぶ','PDF・画像','image/*,application/pdf',0)+actOpt('later','あとで出す','7日以内に提出')+'<button class="lnk" data-a="sample">サンプル領収書で試す（試作用）</button>';}
  if(s===4){const adv=d.type==='advance';
-  b=q('内容を確かめてください')+(d.ocrFail?'<div class="fail"><b>うまく読めませんでした。</b>手で入力してください。<br>撮影のコツ：明るい場所で、レシート全体を真上から撮ります。</div>':d.rec&&d.rec.amount?'<p class="note" style="margin:0 0 10px">読み取った内容です。違うところだけ直してください。</p>':'')
+  b=q('内容を確かめてください')+(d.ocrFail?'<div class="fail"><b>うまく読めませんでした。</b>手で入力してください。<br>明るい場所で真上から撮ると読めます。</div>':d.rec&&d.rec.amount?'<p class="note" style="margin:0 0 10px">違うところだけ直してください</p>':'')
   +`<div class="chk"><div class="th">${recFig(d.rec,adv)}</div><div><label class="fld" style="margin:0"><span>${adv?'見積金額':'金額'}（円）</span><input class="amtin" data-f="amount" inputmode="numeric" value="${esc(d.amount)}"></label><label class="fld"><span>日付</span><input type="date" data-f="date" value="${esc(d.date)}"></label></div></div>
   <label class="fld"><span>品目</span><input data-f="item" value="${esc(d.item)}"></label><label class="fld"><span>店名</span><input data-f="store" value="${esc(d.store)}"></label><p class="err" id="err"></p>`;f='<button class="big" data-a="next">次へ</button>';}
  if(s===5){const dup=D.req.some(r=>r.id!==d.fixId&&r.by===me()&&r.status!=='withdrawn'&&r.amount===num(d.amount)&&r.store===d.store&&r.date===d.date);
-  b=q('この内容で送ります')+`<p class="amt" style="font-size:48px">${yen(num(d.amount))}</p><dl class="kv"><dt>種類</dt><dd>${d.type==='advance'?'これから買う':'もう買った'}</dd><dt>品目</dt><dd>${esc(d.item)}</dd><dt>店名</dt><dd>${esc(d.store||'—')}</dd><dt>日付</dt><dd>${md(d.date)}</dd><dt>領収書</dt><dd>${d.type==='advance'?'買ったあとに出す':d.rec?'添付済み':'あとで出す（7日以内）'}</dd></dl>`
-  +(dup?'<div class="dup">同じ日付・金額・店名の申請がすでにあります。二重に送っていないか確かめてください。</div>':'')+'<p class="note">承認される前なら、取り下げてやり直せます。</p>';f='<button class="big" data-a="submit">送信する</button>';}
+  b=q('この内容で送ります')+`<p class="amt" style="font-size:48px">${yen(num(d.amount))}</p><dl class="kv"><dt>品目</dt><dd>${esc(d.item)}</dd><dt>日付</dt><dd>${md(d.date)}</dd>${d.type==='reimburse'&&!d.rec?'<dt>領収書</dt><dd>7日以内に提出</dd>':''}</dl>`
+  +(dup?'<div class="dup">同じ日付・金額・店名の申請がすでにあります。二重に送っていないか確かめてください。</div>':'')+'';f='<button class="big" data-a="submit">送信する</button>';}
  return hd+`<div class="scr">${b}</div>`+(f?`<div class="foot">${f}</div>`:'');};
 
 VIEW.rcpt=v=>{const r=R(v.id),d=U.rd,g=allocSum(r);let b;
  if(d.reading)b=`<div class="load"><div class="spin"></div>領収書を読み取っています…</div>`;
- else if(!d.rec)b=q('買ったものの領収書を出してください')+`<p class="mute">${esc(r.item)}・受け取った額 ${yen(g)}</p>`+fileOpt('rcpt','撮影する','紙のレシートをカメラで撮ります','image/*',1)+fileOpt('rcpt','ファイルから選ぶ','電子領収書（PDF・画像）','image/*,application/pdf',0)+actOpt('sampleR','サンプル領収書で試す','試作用');
+ else if(!d.rec)b=q('買ったものの領収書を出してください')+`<p class="mute">${esc(r.item)}・受け取った額 ${yen(g)}</p>`+fileOpt('rcpt','撮影する','','image/*',1)+fileOpt('rcpt','ファイルから選ぶ','PDF・画像','image/*,application/pdf',0)+'<button class="lnk" data-a="sampleR">サンプル領収書で試す（試作用）</button>';
  else{const rest=g-num(d.used);b=q('使った額を確かめてください')+(d.ocrFail?'<div class="fail"><b>うまく読めませんでした。</b>手で入力してください。</div>':'')
-  +`<div class="chk"><div class="th">${recFig(d.rec)}</div><div><label class="fld" style="margin:0"><span>使った額（円）</span><input class="amtin" data-g="used" inputmode="numeric" value="${esc(d.used)}"></label><p class="note" id="rest">${restText(rest)}</p></div></div>${d.rec.kind==='paper'?'<p class="note">紙の原本は、会計担当に直接渡してください。</p>':''}<p class="err" id="err"></p>`;}
+  +`<div class="chk"><div class="th">${recFig(d.rec)}</div><div><label class="fld" style="margin:0"><span>使った額（円）</span><input class="amtin" data-g="used" inputmode="numeric" value="${esc(d.used)}"></label><p class="note" id="rest">${restText(rest)}</p></div></div><p class="err" id="err"></p>`;}
  return head('領収書を出す')+`<div class="scr">${b}</div>`+(d.rec&&!d.reading?'<div class="foot"><button class="big" data-a="submitR">提出する</button></div>':'');};
 const restText=x=>x>0?`余り <b>${yen(x)}</b> は会計担当に返します`:x<0?`受け取った額を${yen(-x)}超えています。差額は会計担当が確認します`:'余りはありません';
 
@@ -411,22 +413,24 @@ function suggest(a,cat){const ok=CATS[cat][1],av2=bal('f2').av;
  if(ok&&av2>0)return{al:[['f2',av2],['f1',a-av2]],why:`援助金の残りが${yen(av2)}のため、残りを部費で出します`};
  return{al:[['f1',a]],why:ok?'援助金の残高がないため部費です':`${CATS[cat][0]}は援助金の対象外のため部費です`};}
 function curAlloc(){const r=R(U.rv.id),sg=suggest(r.amount,U.rv.cat);if(U.rv.mode==='auto'||!U.rv.split)return sg.al;return[['f2',U.rv.split.f2],['f1',U.rv.split.f1]];}
-VIEW.review=v=>{const r=R(v.id);if(!U.rv||U.rv.id!==r.id)U.rv={id:r.id,cat:r.cat,mode:'auto',split:null,reason:''};
+VIEW.review=v=>{const r=R(v.id);if(!U.rv||U.rv.id!==r.id)U.rv={id:r.id,cat:r.cat,mode:'auto',split:null,reason:'',ask:null};
  const rv=U.rv,sg=suggest(r.amount,rv.cat),self=r.by===me();
  if(rv.mode==='split'&&!rv.split){const o={f1:0,f2:0};for(const[f,a]of sg.al)o[f]=a;rv.split=o;}
- const mis=r.rec&&r.rec.amount&&r.rec.amount!==r.amount?`<p class="err">読み取り ${yen(r.rec.amount)} と入力 ${yen(r.amount)} が違います</p>`:'';
- const sp=rv.mode==='split'?Object.keys(FUNDS).map(f=>`<label class="fld"><span>${FUNDS[f]}（使える ${yen(bal(f).av)}）</span><input data-sp="${f}" inputmode="numeric" value="${rv.split[f]}"></label>`).join('')+`<p class="note" id="spchk"></p>`:sg.al.map(([f,a])=>`<div class="al"><span>${FUNDS[f]}</span><b>${yen(a)}</b></div>`).join('');
- return head('申請の確認')+`<div class="scr"><div class="chk"><div class="th">${recFig(r.rec,r.type==='advance')}</div><div><p class="kind">${r.type==='advance'?'これから買う（補助申請）':'もう買った（立替精算）'}</p><p class="amt">${yen(r.amount)}</p>${mis}</div></div>
- <dl class="kv"><dt>申請者</dt><dd>${esc(P[r.by])}</dd><dt>品目</dt><dd>${esc(r.item)}</dd><dt>店</dt><dd>${esc(r.store||'—')}</dd><dt>日付</dt><dd>${md(r.date)}</dd><dt>待ち日数</dt><dd>${-r.day?(-r.day)+'日':'今日'}</dd></dl>
- ${self?`<div class="dup">自分の申請は自分で承認できません。会計担当以外の幹部（部長の${esc(P.b1)}さん）が承認します。</div>`:`
- <label class="fld"><span>支出カテゴリ</span><select id="cat">${Object.entries(CATS).map(([k,[n,ok]])=>`<option value="${k}" ${k===rv.cat?'selected':''}>${n}（援助金${ok?'○':'×'}）</option>`).join('')}</select></label>
- <div class="sug"><small>資金の提案</small><p>${sg.why}</p>${sp}<div class="seg" style="margin-top:10px"><button data-a="mode" data-k="auto" class="${rv.mode==='auto'?'on':''}">提案どおり</button><button data-a="mode" data-k="split" class="${rv.mode==='split'?'on':''}">変更・分割</button></div></div>
- <label class="fld"><span>理由（差し戻し・却下・例外のとき）</span><textarea id="reason" rows="2">${esc(rv.reason)}</textarea></label><p class="err" id="err"></p>
- <button class="big" data-a="approve">承認して${yen(r.amount)}を予約する</button><div class="two"><button class="ghost" data-a="decide" data-k="returned">差し戻す</button><button class="ghost dang" data-a="decide" data-k="rejected">却下する</button></div>`}</div>`;};
+ const mis=r.rec&&r.rec.amount&&r.rec.amount!==r.amount?`<p class="err">読み取りは${yen(r.rec.amount)}</p>`:'';
+ const top=`<div class="chk"><div class="th">${recFig(r.rec,r.type==='advance')}</div><div><p class="kind">${esc(P[r.by])}・${-r.day?(-r.day)+'日待ち':'今日'}</p><p class="amt">${yen(r.amount)}</p>${mis}<p style="margin:4px 0 0">${esc(r.item)}</p></div></div>`;
+ if(self)return head('申請の確認')+`<div class="scr">${top}<div class="dup">自分の申請は承認できません。部長（${esc(sn('b1'))}さん）が承認します。</div></div>`;
+ const rs=`<label class="fld"><span>理由</span><textarea id="reason" rows="2">${esc(rv.reason)}</textarea></label>`;
+ let body;
+ if(rv.ask)body=`${rs}<p class="err" id="err"></p><button class="big" data-a="confirmDecide">${rv.ask==='returned'?'理由を添えて差し戻す':'理由を添えて却下する'}</button><button class="ghost" data-a="decide" data-k="">やめる</button>`;
+ else{const box=rv.mode==='split'
+   ?`<label class="fld"><span>支出カテゴリ</span><select id="cat">${Object.entries(CATS).map(([k,[n,ok]])=>`<option value="${k}" ${k===rv.cat?'selected':''}>${n}（援助金${ok?'○':'×'}）</option>`).join('')}</select></label>`+Object.keys(FUNDS).map(f=>`<label class="fld"><span>${FUNDS[f].split(' ')[0]}（使える ${yen(bal(f).av)}）</span><input data-sp="${f}" inputmode="numeric" value="${rv.split[f]}"></label>`).join('')+`<p class="note" id="spchk"></p>${rs}<button class="lnk" data-a="mode" data-k="auto">提案に戻す</button>`
+   :`<p>${sg.why}</p><button class="lnk" data-a="mode" data-k="split">変更・分割する</button>`;
+  body=`<div class="sug">${box}</div><p class="err" id="err"></p><button class="big" data-a="approve">承認する</button><div class="two"><button class="ghost" data-a="decide" data-k="returned">差し戻す</button><button class="ghost dang" data-a="decide" data-k="rejected">却下する</button></div>`;}
+ return head('申請の確認')+`<div class="scr">${top}${body}</div>`;};
 
 VIEW.hand=v=>{const r=R(v.id),g=allocSum(r);
- return head('現金を渡す')+`<div class="scr">${!v.ok?`<div class="cam"><div><div class="vf"></div>${esc(P[r.by])}さんのQRを<br>枠に合わせてください</div></div><button class="big" data-a="scan">読み取った（試作）</button><p class="note">カードリーダーをつないでいる場合は、学生証のタッチでも本人確認できます。ただし金額の大きい受け渡しでは、カードだけを根拠にしません。</p>`
- :`<p class="okline">✓ ${esc(P[r.by])}さん 本人確認済み</p><p class="huge">${yen(g)}</p><p class="sub">${esc(r.item)}・${r.alloc.map(([f])=>FUNDS[f].split(' ')[0]).join('＋')}</p>${r.type==='reimburse'&&r.rec&&r.rec.kind==='paper'?'<label class="consent"><input type="checkbox" id="origchk">紙の領収書の原本も受け取った</label>':''}<button class="big" data-a="handed" data-id="${r.id}">この金額を渡しました</button><p class="note">部員の端末で「受け取りました」が押されると記録が確定します。</p>`}</div>`;};
+ return head('現金を渡す')+`<div class="scr">${!v.ok?`<div class="cam"><div><div class="vf"></div>${esc(P[r.by])}さんのQRを<br>枠に合わせてください</div></div><button class="big" data-a="scan">読み取った（試作）</button>`
+ :`<p class="okline">✓ ${esc(P[r.by])}さん 本人確認済み</p><p class="huge">${yen(g)}</p><p class="sub">${esc(r.item)}・${r.alloc.map(([f])=>FUNDS[f].split(' ')[0]).join('＋')}</p>${r.type==='reimburse'&&r.rec&&r.rec.kind==='paper'?'<label class="consent"><input type="checkbox" id="origchk">紙の領収書の原本も受け取った</label>':''}<button class="big" data-a="handed" data-id="${r.id}">この金額を渡しました</button><p class="note center">部員が「受け取りました」を押すと確定します</p>`}</div>`;};
 
 VIEW.settle=v=>{const r=R(v.id),g=allocSum(r),rest=g-r.used;
  return head('精算する')+`<div class="scr"><div class="chk"><div class="th">${recFig(r.rec)}</div><div><p class="kind">${esc(P[r.by])}・${esc(r.item)}</p><dl class="kv" style="margin:8px 0"><dt>渡した額</dt><dd>${yen(g)}</dd><dt>使った額</dt><dd>${yen(r.used)}</dd></dl></div></div>
@@ -439,8 +443,8 @@ VIEW.loanNew=v=>{const l=U.ld,s=v.step;let b='',f='';
  if(s===1){const recent=[...new Set(D.loans.filter(x=>x.from===me()||x.to===me()).map(x=>x.from===me()?x.to:x.from))];const others=Object.keys(P).filter(k=>k!==me()&&!recent.includes(k));
   b=q('誰に貸しましたか？')+[...recent,...others].map((k,i)=>`<button class="choice" data-a="lpick" data-k="${k}"><b>${esc(P[k])}</b>${i<recent.length?'<span>最近の相手</span>':''}</button>`).join('')+`<p class="note">部の活動のために立て替えたお金なら、<button class="bk" style="padding:0" data-a="apply">立替精算を申請する ›</button></p>`;}
  if(s===2){b=q('いくら貸しましたか？')+`<p class="shown" id="lamt">${yen(num(l.amount))}</p><div class="keys">${['1','2','3','4','5','6','7','8','9','00','0','⌫'].map(k=>`<button data-a="key" data-k="${k}">${k}</button>`).join('')}</div><label class="fld"><span>メモ（任意）</span><input id="memo" value="${esc(l.memo)}" placeholder="例：昼ごはん"></label>`;f='<button class="big" data-a="lnext">次へ</button>';}
- if(s===3){b=q('この内容で記録します')+`<p class="amt" style="font-size:44px">${yen(num(l.amount))}</p><dl class="kv"><dt>貸した相手</dt><dd>${esc(P[l.to])}</dd><dt>メモ</dt><dd>${esc(l.memo||'—')}</dd></dl><p class="note">${esc(sn(l.to))}さんに確認が届き、「そうです」が押されると記録が成立します。アプリは記録だけを行い、送金や取り立てはしません。</p>
-  <label class="consent"><input type="checkbox" id="consent"><span><b>この記録は幹部にも見えます。</b>トラブルが起きたときに確認するためです。理解したうえで記録します。</span></label>`;f='<button class="big" id="lsend" data-a="lsend" disabled>記録する</button>';}
+ if(s===3){b=q('この内容で記録します')+`<p class="amt" style="font-size:44px">${yen(num(l.amount))}</p><dl class="kv"><dt>貸した相手</dt><dd>${esc(P[l.to])}</dd><dt>メモ</dt><dd>${esc(l.memo||'—')}</dd></dl><p class="note">${esc(sn(l.to))}さんが「そうです」を押すと記録されます</p>
+  <label class="consent"><input type="checkbox" id="consent"><span><b>この記録は幹部にも見えます</b>（トラブル時の確認用）。了解しました</span></label>`;f='<button class="big" id="lsend" data-a="lsend" disabled>記録する</button>';}
  return `<div class="hd"><button class="bk" data-a="back">‹ 戻る</button><b>${s}/3</b><span></span></div><div class="scr">${b}</div>`+(f?`<div class="foot">${f}</div>`:'');};
 
 function tabbar(){const t=[['home','ホーム',I.home],['hist','履歴',I.hist],['loans','貸し借り',I.loan]];if(U.role==='treasurer')t.push(['admin','管理',I.admin]);
@@ -455,7 +459,7 @@ const err=m=>{const e=document.getElementById('err');if(e)e.textContent=m;};
 function renderPanel(){document.querySelectorAll('#roles button').forEach(b=>b.classList.toggle('on',b.dataset.k===U.role));
  let h='';const r=M.run;
  if(r)h+=`<div class="live"><span>計測中</span><b id="mt">${sec(Date.now()-r.t0)}</b><span>いま ${typeof r.cur==='number'?r.cur+'/5 '+SN[r.cur]:'—'}</span></div>`;
- if(!r&&!M.runs.length)h+='<p class="mute">まだ計測していません。目安は「説明なしで1分以内・5画面以内で送信できる」です。</p>';
+ if(!r&&!M.runs.length)h+='<p class="mute">目安：説明なしで1分以内に送信</p>';
  h+=M.runs.slice(0,3).map(x=>{const ks=[1,2,3,4,5].filter(k=>x.per[k]);if(!ks.length)return '';const mx=Math.max(...ks.map(k=>x.per[k]));const w=ks.reduce((a,k)=>x.per[k]>x.per[a]?k:a,ks[0]);
   return `<div class="run"><div class="rh"><b>${sec(x.total)}</b><span class="${x.ok&&x.total<=60000?'okc':'ngc'}">${x.ok?(x.total<=60000?'送信・目安内':'送信・目安超え'):'途中で離脱：'+esc(x.why)}</span><span class="mute">戻る ${x.backs}回</span></div>${ks.map(k=>`<div class="pr"><span>${k}/5 ${SN[k]}</span><span class="pb"><i class="${k===w?'w':''}" style="width:${x.per[k]/mx*100}%"></i></span><span>${(x.per[k]/1000).toFixed(1)}秒</span></div>`).join('')}<p class="mute" style="margin:6px 0 0">最も止まった画面：${w}/5 ${SN[w]}</p></div>`;}).join('');
  document.getElementById('measure').innerHTML=h;}
@@ -508,7 +512,8 @@ ACT.approve=()=>{const r=R(U.rv.id),al=curAlloc().filter(x=>x[1]>0),sum=al.reduc
  if(al.some(x=>x[0]==='f2')&&!CATS[U.rv.cat][1]&&!U.rv.reason.trim())return err('援助金の対象外です。例外として出すときは理由を書いてください');
  r.status='approved';r.alloc=al;r.cat=U.rv.cat;for(const[f,a]of al)D.led.push([f,'reserve',a,r.item,r.id]);save();
  U.view=null;toast(`承認しました（${al.map(([f,a])=>FUNDS[f].split(' ')[0]+' '+yen(a)).join('＋')}）`,()=>{r.status='pending';delete r.alloc;D.led=D.led.filter(e=>!(e[4]===r.id&&e[1]==='reserve'));save();});render();};
-ACT.decide=b=>{const r=R(U.rv.id),why=U.rv.reason.trim();if(!why)return err('理由を一言入れてください。部員に通知されます');r.status=b.dataset.k;r.reason=why;save();U.view=null;toast(b.dataset.k==='returned'?'差し戻しました':'却下しました');render();};
+ACT.decide=b=>{U.rv.ask=b.dataset.k||null;render();};
+ACT.confirmDecide=()=>{const r=R(U.rv.id),why=U.rv.reason.trim(),k=U.rv.ask;if(!why)return err('理由を一言入れてください。部員に届きます');r.status=k;r.reason=why;const b={dataset:{k}};save();U.view=null;toast(b.dataset.k==='returned'?'差し戻しました':'却下しました');render();};
 ACT.scan=()=>{U.view={...U.view,ok:true};render();};
 ACT.handed=b=>{const r=R(b.dataset.id);const o=document.getElementById('origchk');if(o&&o.checked)r.origAt=0;r.status='handed';D.cash.push(['out',allocSum(r),r.item+(r.type==='advance'?' 前渡し':' 立替')]);save();U.view=null;toast('渡した記録をしました。部員の受け取り確認を待っています');render();};
 ACT.settle=b=>{const r=R(b.dataset.id),o=document.getElementById('origchk');if(o&&!o.checked)return err('原本を受け取ってから完了にします');
