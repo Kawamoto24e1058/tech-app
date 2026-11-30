@@ -1,0 +1,550 @@
+<title>会計アプリ試作</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: 部員テスト用の操作できる試作
+   IDEA 実際に配るPWAの画面そのもの。横に検証計画の計測シート
+   PICTURE スマホ枠の中で動くアプリ（ホーム→申請5問→承認→現金渡し→精算）
+   COLOUR 白地、墨 #14110f、ウルトラマリン #1d2bd8、期限直前だけ朱 #c2410c
+   TYPE Noto Sans JP 800 + 400
+   LAYOUT PC: 左にスマホ、右に役割切替と計測。スマホ幅: 試作→パネルの順に縦積み */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#ecebf5);--mute:light-dark(#5d5a66,#a3a1b3);--line:light-dark(#e3e2ea,#2a2b3d);--pri:light-dark(#1d2bd8,#8790ff);--on:light-dark(#ffffff,#0d0e18);--soft:light-dark(#eef0ff,#1a1c36);--surf:light-dark(#f5f5f8,#161727);--app:light-dark(#ffffff,#10111d);--frame:light-dark(#14110f,#2c2d40);--warn:light-dark(#c2410c,#ff9a5c);--ok:light-dark(#0f7a4a,#4cd497)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.band{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{padding-block:28px 8px}
+.top h1{font-size:clamp(30px,4vw,44px);line-height:1.1;letter-spacing:-.02em;margin:0 0 8px;font-weight:800}
+.top p{margin:0;max-width:62ch;color:var(--mute)}
+.stage{padding-block:20px 56px}
+.grid{max-width:1240px;margin:0 auto;display:grid;gap:32px}
+@media(min-width:900px){.grid{grid-template-columns:auto minmax(0,1fr);gap:56px;align-items:start}.panel{position:sticky;top:20px}}
+.phone{width:min(392px,100%);height:800px;border:10px solid var(--frame);border-radius:46px;background:var(--app);overflow:hidden;margin:0 auto}
+@media(max-width:600px){.phone{border-width:6px;border-radius:34px;height:760px}}
+.app{height:100%;display:flex;flex-direction:column;position:relative}
+.sb{height:38px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 26px;font-size:14px;font-weight:700}
+.hd{flex:none;display:grid;grid-template-columns:76px 1fr 76px;align-items:center;height:46px;border-bottom:1px solid var(--line)}
+.hd b{text-align:center;font-size:16px}
+.bk{border:0;background:none;color:var(--pri);font-size:16px;padding:10px 12px;text-align:left}
+.bk.r{text-align:right;color:var(--mute)}
+.prog{height:4px;background:var(--line);flex:none}
+.prog i{display:block;height:100%;background:var(--pri);transition:width .25s}
+.scr{flex:1;overflow-y:auto;padding:16px 18px 28px}
+.ttl small{color:var(--mute);font-size:14px}
+.ttl h2{margin:0 0 12px;font-size:28px;letter-spacing:-.02em;line-height:1.2}
+h3{font-size:15px;margin:22px 0 8px;color:var(--mute);font-weight:700}
+.q{font-size:24px;line-height:1.3;letter-spacing:-.02em;margin:8px 0 18px;font-weight:800}
+.tabs{flex:none;display:flex;border-top:1px solid var(--line);padding:6px 4px 16px;background:var(--app)}
+.tabs button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;color:var(--mute);padding:4px 0}
+.tabs button.on{color:var(--pri);font-weight:700}
+.tabs svg{width:24px;height:24px}
+.todo{background:var(--pri);color:var(--on);border-radius:18px;padding:16px 18px}
+.todo.warn{background:var(--warn)}
+.todo.calm{background:var(--soft);color:var(--ink)}
+.todo small{opacity:.85;font-size:13px}
+.todo h4{font-size:20px;line-height:1.35;margin:2px 0 4px}
+.todo p{margin:0;opacity:.92;font-size:15px}
+.btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.b1,.b2{min-height:44px;padding:0 18px;border-radius:12px;font-weight:700;font-size:15px}
+.b1{border:0;background:var(--on);color:var(--pri)}
+.todo.warn .b1{color:var(--warn)}
+.b2{background:transparent;border:1.5px solid currentColor;color:inherit}
+.big{display:block;width:100%;min-height:56px;border:0;border-radius:14px;background:var(--pri);color:var(--on);font-size:17px;font-weight:700;margin:14px 0}
+.big:disabled{opacity:.4;cursor:not-allowed}
+.ghost{display:block;width:100%;min-height:46px;border:1.5px solid var(--line);border-radius:12px;background:none;font-weight:700;margin-top:10px}
+.ghost.dang{color:var(--warn)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.choice{display:block;width:100%;text-align:left;padding:16px 18px;border:1.5px solid var(--line);border-radius:16px;background:var(--app);margin-bottom:12px;cursor:pointer}
+.choice:hover{border-color:var(--pri)}
+.choice b{display:block;font-size:19px}
+.choice span{display:block;color:var(--mute);font-size:14px}
+.rq{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px;cursor:pointer}
+.rq:hover{border-color:var(--pri)}
+.rqh{display:flex;justify-content:space-between;gap:10px;font-weight:700}
+.rqh b{white-space:nowrap}
+.steps{display:flex;gap:4px;margin:10px 0 4px}
+.steps i{flex:1;font-style:normal;font-size:13px;text-align:center;padding-top:6px;border-top:4px solid var(--line);color:var(--mute)}
+.steps i.done{border-color:var(--pri);color:var(--ink)}
+.steps i.now{border-color:var(--pri);color:var(--pri);font-weight:700}
+.nx{margin:4px 0 0;font-size:14px;color:var(--mute)}
+.row{display:flex;justify-content:space-between;width:100%;padding:14px;border:1px solid var(--line);border-radius:14px;background:none;text-align:left}
+.empty,.mute{color:var(--mute);font-size:14px}
+.kind{color:var(--mute);margin:0;font-size:14px}
+.item{font-size:22px;margin:2px 0;line-height:1.3}
+.amt{font-size:38px;font-weight:800;letter-spacing:-.02em;margin:0;line-height:1.15;white-space:nowrap}
+.huge{font-size:clamp(44px,14vw,60px);font-weight:800;letter-spacing:-.03em;text-align:center;margin:18px 0 0;line-height:1}
+.sub{text-align:center;color:var(--mute);margin:6px 0 0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:16px 0;font-size:15px}
+.kv dt{color:var(--mute)}
+.kv dd{margin:0;text-align:right}
+.fld{display:block;margin:12px 0 0}
+.fld>span{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
+.fld input,.fld select,.fld textarea{width:100%;font-size:16px;padding:11px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--app)}
+.fld input:focus,.fld select:focus,.fld textarea:focus{outline:2px solid var(--pri);border-color:var(--pri)}
+.amtin{font-size:28px!important;font-weight:800}
+.chk{display:grid;grid-template-columns:104px minmax(0,1fr);gap:14px;align-items:start}
+.th svg,.th img{width:100%;display:block;border-radius:6px}
+.th img{max-height:150px;object-fit:cover}
+.norec{aspect-ratio:3/4;border:1.5px dashed var(--line);border-radius:8px;display:grid;place-items:center;text-align:center;font-size:13px;color:var(--mute);padding:6px}
+.note{font-size:14px;color:var(--mute);margin:10px 0 0}
+.fail{background:var(--soft);border-radius:12px;padding:12px 14px;font-size:14px;margin-bottom:6px}
+.dup{border:1.5px solid var(--warn);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:14px;margin-top:12px}
+.err{color:var(--warn);font-size:14px;min-height:1px;margin:8px 0 0}
+.foot{flex:none;padding:10px 18px 18px;border-top:1px solid var(--line)}
+.foot .big{margin:0}
+.center{text-align:center}
+.okmark{width:72px;height:72px;border-radius:50%;background:var(--pri);color:var(--on);display:grid;place-items:center;margin:40px auto 16px;font-size:36px}
+.load{display:grid;place-items:center;gap:14px;padding:70px 0;color:var(--mute)}
+.spin{width:36px;height:36px;border:4px solid var(--line);border-top-color:var(--pri);border-radius:50%;animation:sp 0.8s linear infinite}
+@keyframes sp{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}.prog i{transition:none}}
+.qrbox{text-align:center;margin:16px 0;padding:16px;border-radius:16px;background:var(--soft)}
+.qr{width:190px;height:190px;display:block;margin:0 auto 8px}
+.qrbox p{margin:0;font-weight:700}
+.qrbox small{color:var(--mute);font-size:13px}
+.cam{aspect-ratio:1;border-radius:18px;background:#14110f;display:grid;place-items:center;color:#fff;text-align:center;padding:20px;margin-top:6px}
+.vf{width:60%;aspect-ratio:1;border:3px solid #fff;border-radius:16px;margin:0 auto 12px;opacity:.85}
+.okline{color:var(--ok);font-weight:700;text-align:center;margin:10px 0 0}
+.seg{display:flex;background:var(--surf);border-radius:11px;padding:3px;gap:2px}
+.seg button{flex:1;padding:8px 4px;border:0;background:none;border-radius:8px;font-size:14px;color:var(--mute)}
+.seg button.on{background:var(--app);color:var(--ink);font-weight:700;box-shadow:0 0 0 1px var(--line)}
+.li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.li b{white-space:nowrap;text-align:right}
+.li small{color:var(--mute);font-size:13px}
+.chip{display:inline-block;font-size:13px;padding:0 7px;border-radius:6px;background:var(--soft);color:var(--pri);font-weight:700;margin-right:6px}
+.chip.w{background:transparent;border:1px solid var(--warn);color:var(--warn)}
+.stale{color:var(--mute);font-size:13px;text-align:right}
+.stale.w{color:var(--warn);font-weight:700}
+.sug{background:var(--soft);border-radius:14px;padding:12px 14px;margin-top:14px}
+.sug small{color:var(--mute);font-size:13px}
+.sug p{margin:2px 0 8px;font-weight:700}
+.al{display:flex;justify-content:space-between;font-size:15px;padding:2px 0}
+.mini{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.mini button{border:1px solid var(--line);border-radius:14px;background:none;padding:10px 12px;text-align:left;font-size:14px;color:var(--mute)}
+.mini b{display:block;font-size:24px;color:var(--ink)}
+.fund{border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}
+.fh{display:flex;justify-content:space-between;font-weight:700}
+.fh small{color:var(--mute);font-weight:400;font-size:13px}
+.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--surf);margin:10px 0 8px}
+.bar i,.lg i{display:block;height:100%}
+.sp{background:var(--mute)}
+.rs{background:repeating-linear-gradient(135deg,var(--warn) 0 3px,transparent 3px 6px)}
+.av{background:var(--pri)}
+.lg{display:grid;gap:2px;font-size:14px;margin:0}
+.lg div{display:grid;grid-template-columns:12px 1fr auto;gap:8px;align-items:center}
+.lg i{width:12px;height:12px;border-radius:3px}
+.lr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;font-size:14px;padding:7px 0;border-bottom:1px solid var(--line)}
+.lr span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lr b{white-space:nowrap}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.keys button{min-height:52px;border-radius:12px;border:0;background:var(--surf);font-size:22px;font-weight:700}
+.shown{font-size:44px;font-weight:800;text-align:center;letter-spacing:-.02em;margin:10px 0 0;white-space:nowrap}
+.consent{display:flex;gap:10px;align-items:flex-start;background:var(--soft);border-radius:14px;padding:14px;margin-top:16px;font-size:15px}
+.consent input{width:22px;height:22px;flex:none;margin-top:2px;accent-color:var(--pri)}
+.lo{border-bottom:1px solid var(--line);padding:12px 0}
+.loh{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+.lo p{margin:2px 0 0;font-size:14px;color:var(--mute)}
+.lo .btns{margin-top:8px}
+.lo .b1{background:var(--pri);color:var(--on)}
+.lo .b2{color:var(--pri)}
+.toast{position:absolute;left:12px;right:12px;bottom:86px;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 14px;display:flex;gap:10px;justify-content:space-between;align-items:center;font-size:14px;z-index:5}
+.toast button{border:0;background:none;color:var(--bg);font-weight:800;text-decoration:underline;white-space:nowrap}
+.panel h2{font-size:18px;margin:0 0 8px}
+.panel section{padding:18px 0;border-top:1px solid var(--line)}
+.panel section:first-child{border-top:0;padding-top:0}
+.panel p{margin:8px 0 0;color:var(--mute);font-size:15px;max-width:60ch}
+.panel .seg{max-width:440px}
+.panel .seg button{font-size:15px;padding:10px 6px}
+blockquote{margin:0;font-size:22px;font-weight:800;line-height:1.35;letter-spacing:-.01em;border-left:4px solid var(--pri);padding:4px 0 4px 14px}
+.live{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;background:var(--soft);border-radius:12px;padding:10px 14px;margin-top:12px}
+.live b{font-size:28px;font-variant-numeric:tabular-nums}
+.run{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:12px}
+.rh{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
+.rh b{font-size:26px;font-variant-numeric:tabular-nums}
+.okc{color:var(--ok);font-weight:700}
+.ngc{color:var(--warn);font-weight:700}
+.pr{display:grid;grid-template-columns:8.5em minmax(0,1fr) 4.2em;gap:10px;align-items:center;font-size:14px;margin-top:4px}
+.pr span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.pb{height:10px;background:var(--surf);border-radius:5px;overflow:hidden}
+.pb i{display:block;height:100%;background:var(--mute)}
+.pb i.w{background:var(--warn)}
+.ck{display:flex;gap:10px;align-items:center;font-size:15px}
+.ck input{width:20px;height:20px;accent-color:var(--pri)}
+.reset{min-height:44px;padding:0 18px;border:1.5px solid var(--line);border-radius:12px;background:none;font-weight:700}
+.reset.armed{border-color:var(--warn);color:var(--warn)}
+</style>
+
+<header class="band top"><div class="wrap">
+<h1>テック部 会計アプリ 試作</h1>
+<p>設計書（会計v1）の申請・承認・現金渡し・精算・貸し借りを、スマホで操作できる形にした試作です。役割を切り替えれば、部員と会計担当の両方の画面を通しで試せます。</p>
+</div></header>
+
+<main class="band stage"><div class="grid">
+<div class="phone"><div class="app" id="app"></div></div>
+<aside class="panel">
+<section><h2>役割を切り替える</h2>
+<div class="seg" id="roles"><button data-a="role" data-k="member">部員（山田）</button><button data-a="role" data-k="treasurer">会計担当（佐藤）</button></div>
+<p>部員で申請したあと会計担当に切り替えると、承認・資金の割り当て・現金渡しまで続けて試せます。</p></section>
+<section><h2>試してもらう課題</h2>
+<blockquote>今日買った備品の立替を申請してください</blockquote>
+<p>操作の説明はせず、この一文だけを伝えます。「お金を申請する」を押した時点で計測が始まり、画面ごとの所要時間と「戻る」の回数を記録します。</p>
+<div id="measure"></div></section>
+<section><h2>うまくいかない場面</h2>
+<label class="ck"><input type="checkbox" id="ocrfail"> 領収書の読み取り失敗を再現する</label>
+<p>同じサンプル領収書を2回送ると、二重申請の警告が出ます。</p></section>
+<section><button class="reset" id="resetb" data-a="reset">初期データに戻す</button>
+<p>試作のため、データはこのブラウザの中にだけ保存され、通知やメールは送信されません。人名・金額・店名はすべてサンプルです。領収書の読み取りは擬似的な処理です。</p></section>
+</aside>
+</div></main>
+
+<script>
+{
+const TODAY=new Date(2026,10,30);
+const yen=n=>'¥'+Math.round(n||0).toLocaleString('ja-JP');
+const num=s=>+String(s??'').replace(/[^\d]/g,'')||0;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const iso=d=>{const x=new Date(TODAY);x.setDate(x.getDate()+d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');};
+const md=s=>{if(!s)return '';const[,m,d]=s.split('-');return (+m)+'/'+(+d);};
+const ago=d=>d===0?'今日':(-d)+'日前';
+const trunc=(s,n)=>(s=String(s||''),s.length>n?s.slice(0,n)+'…':s);
+const sec=ms=>{const s=Math.floor(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+const P={m1:'山田 葵',t1:'佐藤 健',b1:'高橋 遼',m2:'田中 陽菜',m3:'鈴木 湊',m4:'伊藤 海斗'};
+const sn=id=>P[id].split(' ')[0];
+const CATS={equip:['備品',true],travel:['交通費',true],meeting:['会合費',false],other:['その他',false]};
+const FUNDS={f2:'援助金 2026年度',f1:'部費 2026年度'};
+const SN={1:'いつ',2:'何のため',3:'領収書',4:'確認',5:'送信'};
+const SAMPLES=[
+ {store:'秋月電子通商',item:'ブレッドボード・ジャンパワイヤ',amount:1870,cat:'equip'},
+ {store:'ヨドバシカメラ',item:'USB-Cケーブル 2本',amount:2178,cat:'equip'},
+ {store:'東京メトロ',item:'展示会までの往復運賃',amount:420,cat:'travel'}
+];
+
+function seed(){return{seq:100,recon:null,
+ req:[
+  {id:'r1',by:'m2',type:'reimburse',item:'大会会場までの電車代',store:'JR東日本',date:iso(-5),amount:1280,cat:'travel',day:-4,status:'pending',rec:{kind:'paper',store:'JR東日本',item:'大会会場までの電車代',amount:1280,date:iso(-5)}},
+  {id:'r2',by:'m3',type:'advance',item:'はんだごてセット',store:'秋月電子通商',date:iso(0),amount:4800,cat:'equip',day:-1,status:'pending',rec:null},
+  {id:'r3',by:'t1',type:'reimburse',item:'新歓の飲み物',store:'コンビニ',date:iso(-3),amount:2160,cat:'meeting',day:-2,status:'pending',rec:{kind:'paper',store:'コンビニ',item:'新歓の飲み物',amount:2160,date:iso(-3)}},
+  {id:'r4',by:'m1',type:'advance',item:'Raspberry Pi 5（8GB）',store:'スイッチサイエンス',date:iso(-5),amount:12000,cat:'equip',day:-7,status:'paid',alloc:[['f2',12000]],due:3,rec:null},
+  {id:'r6',by:'m4',type:'advance',item:'LANケーブル 5本',store:'ヨドバシカメラ',date:iso(-9),amount:3000,cat:'equip',day:-10,status:'receipt',alloc:[['f2',3000]],used:2380,rec:{kind:'paper',store:'ヨドバシカメラ',item:'LANケーブル 5本',amount:2380,date:iso(-8)}},
+  {id:'r5',by:'m1',type:'reimburse',item:'ハッカソン会場までのバス',store:'都営バス',date:iso(-21),amount:640,cat:'travel',day:-20,status:'settled',alloc:[['f1',640]],rec:{kind:'electronic',store:'都営バス',item:'ハッカソン会場までのバス',amount:640,date:iso(-21)}}
+ ],
+ led:[['f1','income',120000,'前期 部費集金'],['f2','income',80000,'前期 援助金交付'],['f2','spend',23400,'3Dプリンタ用フィラメント'],['f1','spend',8600,'合宿 交通費補助'],['f1','spend',640,'ハッカソン会場までのバス','r5'],['f2','reserve',12000,'Raspberry Pi 5（8GB）','r4'],['f2','reserve',3000,'LANケーブル 5本','r6']],
+ cash:[['in',200000,'前期 部費・援助金'],['out',23400,'3Dプリンタ用フィラメント'],['out',8600,'合宿 交通費補助'],['out',640,'バス代 立替'],['out',12000,'Raspberry Pi 5 前渡し'],['out',3000,'LANケーブル 前渡し']],
+ loans:[
+  {id:'L1',from:'m2',to:'m1',amount:1500,memo:'ハッカソンの昼ごはん',status:'proposed',day:-1},
+  {id:'L2',from:'m1',to:'m3',amount:800,memo:'帰りの電車代',status:'approved',day:-16},
+  {id:'L3',from:'m4',to:'m2',amount:3000,memo:'',status:'approved',day:-30},
+  {id:'L4',from:'m1',to:'m4',amount:500,memo:'コーヒー',status:'settled',day:-40}
+ ]};}
+function save(){try{localStorage.setItem('tech-acct-v1',JSON.stringify(D))}catch(e){}}
+function load(){try{const s=localStorage.getItem('tech-acct-v1');return s?JSON.parse(s):null}catch(e){return null}}
+let D=load()||seed();
+const U={role:'member',tab:'home',view:null,admin:'queue',draft:null,rd:null,rv:null,ld:null,toast:null,tt:0,si:-1};
+const me=()=>U.role==='member'?'m1':'t1';
+const R=id=>D.req.find(r=>r.id===id);
+const allocSum=r=>(r.alloc||[]).reduce((s,x)=>s+x[1],0);
+function bal(f){let inc=0,sp=0,rs=0;for(const[ff,k,a]of D.led){if(ff!==f)continue;if(k==='income')inc+=a;else if(k==='spend')sp+=a;else if(k==='reserve')rs+=a;else if(k==='release')rs-=a;}return{inc,sp,rs,av:inc-sp-rs};}
+const bookCash=()=>D.cash.reduce((s,[k,a])=>s+(k==='in'?a:-a),0);
+const guessCat=s=>/電車|バス|運賃|交通|タクシー/.test(s)?'travel':/飲|食|懇親|ピザ|弁当/.test(s)?'meeting':'equip';
+
+const M={run:null,runs:[],
+ start(step){this.run={t0:Date.now(),cur:step,ts:Date.now(),per:{},backs:0};},
+ go(step,back){const r=this.run;if(!r)return;const now=Date.now();if(typeof r.cur==='number')r.per[r.cur]=(r.per[r.cur]||0)+(now-r.ts);r.cur=step;r.ts=now;if(back)r.backs++;},
+ end(ok,why){const r=this.run;if(!r)return;this.go('end');this.runs.unshift({ok,why,total:Date.now()-r.t0,per:r.per,backs:r.backs});this.run=null;}
+};
+
+const I={
+ home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
+ hist:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>',
+ loan:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg>',
+ admin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 14h4"/></svg>'
+};
+
+function steps(r){const n=r.type==='advance'?['申請','確認','現金','領収書','完了']:['申請','確認','現金','完了'];
+ const s=r.status;let i=0;
+ if(s==='pending'||s==='returned')i=1;else if(s==='approved'||s==='handed')i=2;else if(s==='paid'||s==='receipt')i=3;else if(s==='settled')i=n.length;
+ return '<div class="steps">'+n.map((x,k)=>`<i class="${k<i?'done':k===i?'now':''}">${x}</i>`).join('')+'</div>';}
+function nextLine(r){const rest=allocSum(r)-(r.used||0);
+ switch(r.status){
+  case 'pending':return '会計担当が確認しています';
+  case 'returned':return '差し戻されました：'+r.reason;
+  case 'rejected':return '却下：'+r.reason;
+  case 'approved':return '承認済み。会計担当から現金を受け取ってください';
+  case 'handed':return '現金を受け取ったら「受け取りました」を押してください';
+  case 'paid':return `領収書を出してください（あと${r.due}日）`;
+  case 'receipt':return rest>0?`余り${yen(rest)}を会計担当に返してください`:'会計担当が領収書を確認しています';
+  case 'settled':return r.returned>0?`完了。余り${yen(r.returned)}は返却済み`:'完了しました';
+  case 'withdrawn':return '取り下げました';}return '';}
+const LBL={pending:'確認待ち',returned:'差し戻し',rejected:'却下',approved:'承認済み',handed:'受け取り待ち',paid:'領収書待ち',receipt:'精算待ち',settled:'完了',withdrawn:'取り下げ'};
+
+function rcptSvg(o){let z='M0 0H200V250';for(let x=200;x>0;x-=10)z+=`L${x-5} 258L${x-10} 250`;z+='Z';
+ const t=(y,s,a,w)=>`<text x="${a==='middle'?100:a==='end'?186:14}" y="${y}" text-anchor="${a||'start'}" font-weight="${w||400}">${s}</text>`;
+ const amt=o.amount?yen(o.amount):'¥ - - -';let bars='',s=7;for(const c of String(o.store||'x'))s+=c.charCodeAt(0);
+ for(let i=0;i<34;i++){s=s*16807%2147483647;bars+=`<rect x="${40+i*3.6}" y="214" width="${(1+s%3)*.8}" height="24"/>`;}
+ return `<svg viewBox="0 0 200 260" role="img" aria-label="領収書"><path d="${z}" fill="#fff" stroke="#d3d1c8"/><g fill="#222" font-size="12">${t(30,esc(trunc(o.store,12)),'middle',700)}${t(50,'領 収 書','middle')}${t(70,o.date?o.date.replace(/-/g,'/'):'')}<line x1="14" x2="186" y1="80" y2="80" stroke="#222" stroke-dasharray="3 3"/>${t(102,esc(trunc(o.item,10)))}${t(122,'小計')}${t(122,amt,'end')}${t(150,'合計','start',700)}${t(150,amt,'end',700)}${t(178,'お預り')}${t(178,amt,'end')}${bars}</g></svg>`;}
+function recFig(rec,est){if(!rec)return `<div class="norec">${est?'見積もり<br>購入後に<br>領収書':'領収書<br>あとで提出'}</div>`;
+ if(rec.img)return `<img src="${esc(rec.img)}" alt="領収書の画像">`;
+ if(rec.pdf)return `<div class="norec">PDF<br>${esc(trunc(rec.name,14))}</div>`;
+ return rcptSvg(rec);}
+function qr(seed){const tick=Math.floor(Date.now()/30000);let s=1;for(const c of seed+tick)s=(s*31+c.charCodeAt(0))%2147483647;
+ const N=25,inF=(x,y)=>(x<8&&y<8)||(x>=N-8&&y<8)||(x<8&&y>=N-8);let m='';
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){s=s*16807%2147483647;if(!inF(x,y)&&s%2)m+=`<rect x="${x}" y="${y}" width="1.02" height="1.02"/>`;}
+ const F=(x,y)=>`<rect x="${x}" y="${y}" width="7" height="7"/><rect x="${x+1}" y="${y+1}" width="5" height="5" fill="#fff"/><rect x="${x+2}" y="${y+2}" width="3" height="3"/>`;
+ return `<svg class="qr" viewBox="-2 -2 ${N+4} ${N+4}" role="img" aria-label="本人確認用QR"><rect x="-2" y="-2" width="${N+4}" height="${N+4}" fill="#fff" rx="1"/><g fill="#111">${m}${F(0,0)}${F(N-7,0)}${F(0,N-7)}</g></svg>`;}
+
+const head=(t,right)=>`<div class="hd"><button class="bk" data-a="back">‹ 戻る</button><b>${t}</b>${right||'<span></span>'}</div>`;
+const card=(t,s,b,cls)=>`<section class="todo ${cls||''}"><small>いまやること</small><h4>${t}</h4><p>${s}</p>${b?`<div class="btns">${b}</div>`:''}</section>`;
+const reqCard=r=>`<div class="rq" role="button" tabindex="0" data-a="open" data-v="req" data-id="${r.id}"><div class="rqh"><span>${esc(r.item)}</span><b>${yen(r.alloc?allocSum(r):r.amount)}</b></div>${steps(r)}<p class="nx">${esc(nextLine(r))}</p></div>`;
+
+function todoFor(id){
+ const L=D.loans.find(l=>l.to===id&&l.status==='proposed');
+ if(L)return card('確認してください',`${esc(sn(L.from))}さんから${yen(L.amount)}を借りましたか？`,`<button class="b1" data-a="loan" data-k="yes" data-id="${L.id}">そうです</button><button class="b2" data-a="loan" data-k="no" data-id="${L.id}">違います</button>`);
+ const mine=D.req.filter(r=>r.by===id);let r;
+ if(r=mine.find(r=>r.status==='handed'))return card('現金を受け取ったら押してください',`${esc(r.item)}　${yen(allocSum(r))}`,`<button class="b1" data-a="gotCash" data-id="${r.id}">受け取りました</button>`);
+ if(r=mine.find(r=>r.status==='paid'))return card(`領収書を出してください（あと${r.due}日）`,esc(r.item),`<button class="b1" data-a="open" data-v="rcpt" data-id="${r.id}">領収書を出す</button>`,r.due<=2?'warn':'');
+ if(r=mine.find(r=>r.status==='returned'))return card('差し戻されました',`理由：${esc(r.reason)}`,`<button class="b1" data-a="fix" data-id="${r.id}">直して送る</button>`);
+ if(r=mine.find(r=>r.status==='receipt'&&allocSum(r)-r.used>0))return card(`余り${yen(allocSum(r)-r.used)}を会計担当に返してください`,esc(r.item)+'　会計担当が受け取ると完了します','');
+ if(r=mine.find(r=>r.status==='approved'))return card('承認されました。現金を受け取ってください',`会計担当にQRを見せます　${yen(allocSum(r))}`,`<button class="b1" data-a="open" data-v="req" data-id="${r.id}">QRを表示</button>`);
+ const L2=D.loans.find(l=>l.from===id&&l.status==='repay');
+ if(L2)return card('返してもらいましたか？',`${esc(sn(L2.to))}さんが${yen(L2.amount)}を「返した」と入力しました`,`<button class="b1" data-a="loan" data-k="done" data-id="${L2.id}">受け取った</button>`);
+ return null;}
+
+const TAB={},VIEW={},ACT={};
+TAB.home=()=>{const id=me();let top='';
+ if(U.role==='treasurer'){const pend=D.req.filter(r=>r.status==='pending');const old=pend.length?Math.max(...pend.map(r=>-r.day)):0;
+  top=`<section class="todo ${old>=3?'warn':''}"><small>会計担当</small><h4>承認待ち ${pend.length}件</h4><p>${pend.length?'最も古いのが'+(old?old+'日前':'今日'):'確認待ちの申請はありません'}</p><div class="btns"><button class="b1" data-a="goadmin" data-k="queue">確認する</button></div></section>
+  <div class="mini"><button data-a="goadmin" data-k="cash"><b>${D.req.filter(r=>r.status==='approved').length}</b>現金渡し待ち</button><button data-a="goadmin" data-k="cash"><b>${D.req.filter(r=>r.status==='receipt').length}</b>精算待ち</button></div>`;
+  const t=todoFor(id);if(t)top+='<div style="margin-top:10px">'+t+'</div>';}
+ else top=todoFor(id)||card('いまやることはありません','申請するときは下のボタンから','','calm');
+ const mine=D.req.filter(r=>r.by===id&&!['settled','rejected','withdrawn'].includes(r.status));
+ const open=D.loans.filter(l=>(l.from===id||l.to===id)&&!['settled','denied'].includes(l.status));
+ return `<div class="scr"><div class="ttl"><small>${esc(P[id])}さん</small><h2>ホーム</h2></div>${top}
+ <button class="big" data-a="apply">お金を申請する</button>
+ <h3>進行中の申請</h3>${mine.length?mine.slice(0,3).map(reqCard).join('')+(mine.length>3?'<button class="ghost" data-a="tab" data-k="hist">すべて見る</button>':''):'<p class="empty">進行中の申請はありません</p>'}
+ <h3>個人間の貸し借り</h3><button class="row" data-a="tab" data-k="loans"><span>未精算</span><b>${open.length}件</b></button></div>`;};
+
+TAB.hist=()=>{const all=U.role==='treasurer';const list=D.req.filter(r=>(all||r.by===me())&&['settled','rejected','withdrawn'].includes(r.status));
+ return `<div class="scr"><div class="ttl"><h2>履歴</h2></div>${all?'<p class="mute">幹部は全員分の申請を見られます</p>':''}
+ ${list.length?list.map(r=>`<div class="li" data-a="open" data-v="req" data-id="${r.id}"><span>${esc(r.item)}</span><b>${yen(r.alloc?allocSum(r):r.amount)}</b><small>${all?esc(P[r.by])+'・':''}${md(r.date)}</small><small class="stale">${LBL[r.status]}</small></div>`).join(''):'<p class="empty">まだ履歴はありません</p>'}</div>`;};
+
+function loanRow(l,id){const other=l.from===id?l.to:l.from;const lend=l.from===id;let st='',b='';
+ if(l.status==='proposed'){st=lend?'相手の確認待ち':'確認してください';if(!lend)b=`<button class="b1" data-a="loan" data-k="yes" data-id="${l.id}">そうです</button><button class="b2" data-a="loan" data-k="no" data-id="${l.id}">違います</button>`;}
+ else if(l.status==='approved'){st=-l.day>14?`未精算・${-l.day}日経過`:'未精算';b=lend?`<button class="b2" data-a="loan" data-k="done" data-id="${l.id}">返してもらった</button>`:`<button class="b2" data-a="loan" data-k="repay" data-id="${l.id}">返した</button>`;}
+ else if(l.status==='repay'){st=lend?'返したと入力されました':'相手の確認待ち';if(lend)b=`<button class="b1" data-a="loan" data-k="done" data-id="${l.id}">受け取った</button>`;}
+ else st=l.status==='denied'?(lend?'確認されていません':'違うと回答'):'精算済み';
+ return `<div class="lo"><div class="loh"><span>${lend?'貸した':'借りた'}：${esc(P[other])}</span><b>${yen(l.amount)}</b></div><p>${esc(l.memo||'メモなし')}・${ago(l.day)}・<span${-l.day>14&&l.status==='approved'?' style="color:var(--warn)"':''}>${st}</span></p>${b?`<div class="btns">${b}</div>`:''}</div>`;}
+TAB.loans=()=>{const id=me();const mine=D.loans.filter(l=>l.from===id||l.to===id);const open=mine.filter(l=>!['settled','denied'].includes(l.status)),done=mine.filter(l=>['settled','denied'].includes(l.status));
+ let h=`<div class="scr"><div class="ttl"><h2>貸し借り</h2></div><button class="big" data-a="loanNew">貸したお金を記録する</button>
+ <h3>未精算</h3>${open.length?open.map(l=>loanRow(l,id)).join(''):'<p class="empty">未精算はありません</p>'}
+ ${done.length?'<h3>精算済み・取り消し</h3>'+done.map(l=>loanRow(l,id)).join(''):''}`;
+ if(U.role==='treasurer'){const o=D.loans.filter(l=>l.from!==id&&l.to!==id);
+  h+=`<h3>部員全体（幹部のみ閲覧）</h3><p class="mute">問題が起きたときの確認用です。幹部への通知は送られません。</p>`+o.map(l=>`<div class="lo"><div class="loh"><span>${esc(sn(l.from))} → ${esc(sn(l.to))}</span><b>${yen(l.amount)}</b></div><p>${ago(l.day)}・${{proposed:'確認待ち',approved:'未精算',repay:'返済確認待ち',settled:'精算済み',denied:'取り消し'}[l.status]}</p></div>`).join('');}
+ return h+'</div>';};
+
+TAB.admin=()=>{const seg=[['queue','承認'],['cash','現金・精算'],['funds','残高'],['recon','照合']];
+ let c='';const a=U.admin;
+ if(a==='queue'){const p=D.req.filter(r=>r.status==='pending').sort((x,y)=>x.day-y.day);const ret=D.req.filter(r=>r.status==='returned');
+  c=(p.length?p.map(r=>`<div class="li" data-a="open" data-v="review" data-id="${r.id}"><span><span class="chip">${r.type==='advance'?'補助':'立替'}</span>${esc(r.item)}</span><b>${yen(r.amount)}</b><small>${esc(P[r.by])}${r.by===me()?'　<span class="chip w">自分の申請</span>':''}${r.type==='reimburse'&&!r.rec?'　<span class="chip w">領収書あとで</span>':''}</small><small class="stale ${-r.day>=3?'w':''}">${-r.day?(-r.day)+'日待ち':'今日'}</small></div>`).join(''):'<p class="empty">確認待ちの申請はありません</p>')
+   +(ret.length?'<h3>差し戻し中</h3>'+ret.map(r=>`<div class="li"><span>${esc(r.item)}</span><b>${yen(r.amount)}</b><small>${esc(P[r.by])}・${esc(r.reason)}</small></div>`).join(''):'');}
+ if(a==='cash'){const grp=(t,list,v,sub)=>`<h3>${t}</h3>`+(list.length?list.map(r=>`<div class="li" ${v?`data-a="open" data-v="${v}" data-id="${r.id}"`:''}><span>${esc(r.item)}</span><b>${yen(allocSum(r))}</b><small>${esc(P[r.by])}</small><small class="stale">${sub(r)}</small></div>`).join(''):'<p class="empty">なし</p>');
+  const orig=D.req.filter(r=>r.status==='settled'&&r.type==='reimburse'&&r.rec&&r.rec.kind==='paper'&&r.origAt==null);
+  c=grp('現金渡し待ち',D.req.filter(r=>r.status==='approved'),'hand',()=>'渡す ›')+grp('受け取り確認待ち',D.req.filter(r=>r.status==='handed'),null,()=>'部員の操作待ち')+grp('精算待ち（領収書提出済み）',D.req.filter(r=>r.status==='receipt'),'settle',r=>'余り '+yen(allocSum(r)-r.used))+grp('領収書待ち',D.req.filter(r=>r.status==='paid'),null,r=>'あと'+r.due+'日')
+   +grp('紙の原本が届いていない',orig,null,()=>'原本未受領');}
+ if(a==='funds'){c=Object.keys(FUNDS).map(f=>{const b=bal(f),T=b.inc||1;
+  return `<section class="fund"><div class="fh"><span>${FUNDS[f]}</span><small>使える残高</small></div><p class="amt">${yen(b.av)}</p><div class="bar"><i class="sp" style="width:${b.sp/T*100}%"></i><i class="rs" style="width:${b.rs/T*100}%"></i><i class="av" style="width:${Math.max(0,b.av)/T*100}%"></i></div>
+  <div class="lg"><div><i class="sp"></i>支出済み<b>${yen(b.sp)}</b></div><div><i class="rs"></i>予約中（承認済み・未精算）<b>${yen(b.rs)}</b></div><div><i class="av"></i>使える残高<b>${yen(b.av)}</b></div></div><p class="mute" style="margin:8px 0 0">入金 ${yen(b.inc)} − 支出済み − 予約中</p></section>`;}).join('')
+  +'<h3>台帳（新しい順）</h3>'+D.led.slice().reverse().slice(0,10).map(([f,k,am,n])=>`<div class="lr"><span>${{income:'入金',reserve:'予約',release:'予約解除',spend:'支出'}[k]}</span><span>${FUNDS[f].split(' ')[0]}・${esc(n)}</span><b>${k==='income'||k==='release'?'+':'−'}${yen(am)}</b></div>`).join('')
+  +'<p class="mute">残高は列として持たず、この台帳から毎回計算します。</p>';}
+ if(a==='recon'){c=`<p class="mute" style="margin-top:14px">帳簿上の金庫残高</p><p class="amt">${yen(bookCash())}</p>
+  <label class="fld"><span>金庫の実際の額</span><input id="actual" inputmode="numeric" placeholder="数えた金額"></label><p id="diff" class="note"></p>
+  <button class="big" data-a="recon">照合を記録する</button>${D.recon?`<p class="mute">前回の記録：差額 ${D.recon.diff>=0?'+':'−'}${yen(Math.abs(D.recon.diff))}</p>`:''}<p class="note">学校の会計と合わせる月次の照合は、会計担当と部長が行います。</p>`;}
+ return `<div class="scr"><div class="ttl"><h2>管理</h2></div><div class="seg">${seg.map(([k,l])=>`<button data-a="seg" data-k="${k}" class="${a===k?'on':''}">${l}</button>`).join('')}</div>${c}</div>`;};
+
+VIEW.req=v=>{const r=R(v.id);const mine=r.by===me();let x='';
+ if(mine&&r.status==='approved')x=`<div class="qrbox"><div id="qr">${qr(r.id)}</div><p>会計担当にこの画面を見せてください</p><small id="qrt">30秒ごとに新しいQRに変わります</small></div>`;
+ if(mine&&r.status==='handed')x=`<button class="big" data-a="gotCash" data-id="${r.id}">受け取りました</button>`;
+ if(mine&&r.status==='paid')x=`<button class="big" data-a="open" data-v="rcpt" data-id="${r.id}">領収書を出す</button>`;
+ if(mine&&r.status==='returned')x=`<button class="big" data-a="fix" data-id="${r.id}">直して送る</button>`;
+ const ex=U.role==='treasurer'&&r.alloc?`<dt>資金</dt><dd>${r.alloc.map(([f,a])=>FUNDS[f].split(' ')[0]+' '+yen(a)).join('＋')}</dd>`:'';
+ return head('申請の詳細')+`<div class="scr"><p class="kind">${r.type==='advance'?'これから買う（補助申請）':'もう買った（立替精算）'}</p><h2 class="item">${esc(r.item)}</h2><p class="amt">${yen(r.alloc?allocSum(r):r.amount)}</p>${steps(r)}<p class="nx">${esc(nextLine(r))}</p>${x}
+ <dl class="kv"><dt>申請者</dt><dd>${esc(P[r.by])}</dd><dt>店</dt><dd>${esc(r.store||'—')}</dd><dt>日付</dt><dd>${md(r.date)}</dd><dt>申請日</dt><dd>${ago(r.day)}</dd>${r.used!=null?`<dt>使った額</dt><dd>${yen(r.used)}</dd>`:''}${ex}</dl>
+ ${mine&&['pending','returned'].includes(r.status)?`<button class="ghost dang" data-a="withdraw" data-id="${r.id}">取り下げる</button><p class="note">承認前なので、取り下げてやり直せます。</p>`:''}</div>`;};
+
+const q=t=>`<p class="q">${t}</p>`;
+const opt=(f,v,t,s)=>`<button class="choice" data-a="pick" data-f="${f}" data-val="${v}"><b>${t}</b>${s?`<span>${s}</span>`:''}</button>`;
+const actOpt=(a,t,s)=>`<button class="choice" data-a="${a}"><b>${t}</b><span>${s}</span></button>`;
+const fileOpt=(tg,t,s,acc,cap)=>`<label class="choice"><input type="file" hidden accept="${acc}" ${cap?'capture="environment"':''} data-file="${tg}"><b>${t}</b><span>${s}</span></label>`;
+VIEW.apply=v=>{const d=U.draft,s=v.step;
+ if(s==='done')return `<div class="scr center"><div class="okmark">✓</div><p class="q">送信しました</p><p>会計担当が確認します。<br>承認されると通知が届きます。</p>${steps({type:d.type,status:'pending'})}<p class="note">ホームでいつでも進み具合を見られます。</p><button class="big" data-a="home">ホームへ</button></div>`;
+ if(s==='personal')return head('')+`<div class="scr">${q('個人の買い物は、部のお金では精算できません')}<p>部員同士で立て替えたお金なら、貸し借りとして記録できます。</p><button class="big" data-a="loanNew">貸し借りを記録する</button><button class="ghost" data-a="home">ホームへ戻る</button></div>`;
+ const hd=`<div class="hd"><button class="bk" data-a="back">‹ 戻る</button><b>${s}/5</b><button class="bk r" data-a="quit">やめる</button></div><div class="prog"><i style="width:${s*20}%"></i></div>`;
+ let b='',f='';
+ if(s===1)b=q('いつのお金ですか？')+opt('type','advance','これから買う','先に現金を受け取り、買ったあと領収書を出します')+opt('type','reimburse','もう買った','立て替えたお金を返してもらいます');
+ if(s===2)b=q('何のために使いますか？')+opt('purpose','club','部の活動','備品・交通費・イベントなど')+opt('purpose','personal','個人の買い物','')+opt('purpose','loan','部員との貸し借り','部員に貸した・借りた');
+ if(s===3&&d.type==='advance'){b=q('何をいくらで買いますか？')+`<label class="fld"><span>品目</span><input data-f="item" value="${esc(d.item)}" placeholder="例：はんだごてセット"></label><label class="fld"><span>見積金額（円）</span><input class="amtin" data-f="amount" inputmode="numeric" value="${esc(d.amount)}" placeholder="0"></label><label class="fld"><span>買う予定の店（任意）</span><input data-f="store" value="${esc(d.store)}"></label><p class="err" id="err"></p>`;f='<button class="big" data-a="next">次へ</button>';}
+ if(s===3&&d.type==='reimburse'){b=d.reading?`<div class="load"><div class="spin"></div>領収書を読み取っています…</div>`:q('領収書を出してください')+fileOpt('apply','撮影する','紙のレシートをカメラで撮ります','image/*',1)+fileOpt('apply','ファイルから選ぶ','電子領収書（PDF・画像）','image/*,application/pdf',0)+actOpt('sample','サンプル領収書で試す','試作用。撮影の代わりに使えます')+actOpt('later','あとで出す','手で入力し、7日以内に領収書を出します');}
+ if(s===4){const adv=d.type==='advance';
+  b=q('内容を確かめてください')+(d.ocrFail?'<div class="fail"><b>うまく読めませんでした。</b>手で入力してください。<br>撮影のコツ：明るい場所で、レシート全体を真上から撮ります。</div>':d.rec&&d.rec.amount?'<p class="note" style="margin:0 0 10px">読み取った内容です。違うところだけ直してください。</p>':'')
+  +`<div class="chk"><div class="th">${recFig(d.rec,adv)}</div><div><label class="fld" style="margin:0"><span>${adv?'見積金額':'金額'}（円）</span><input class="amtin" data-f="amount" inputmode="numeric" value="${esc(d.amount)}"></label><label class="fld"><span>日付</span><input type="date" data-f="date" value="${esc(d.date)}"></label></div></div>
+  <label class="fld"><span>品目</span><input data-f="item" value="${esc(d.item)}"></label><label class="fld"><span>店名</span><input data-f="store" value="${esc(d.store)}"></label><p class="err" id="err"></p>`;f='<button class="big" data-a="next">次へ</button>';}
+ if(s===5){const dup=D.req.some(r=>r.id!==d.fixId&&r.by===me()&&r.status!=='withdrawn'&&r.amount===num(d.amount)&&r.store===d.store&&r.date===d.date);
+  b=q('この内容で送ります')+`<p class="amt" style="font-size:48px">${yen(num(d.amount))}</p><dl class="kv"><dt>種類</dt><dd>${d.type==='advance'?'これから買う':'もう買った'}</dd><dt>品目</dt><dd>${esc(d.item)}</dd><dt>店名</dt><dd>${esc(d.store||'—')}</dd><dt>日付</dt><dd>${md(d.date)}</dd><dt>領収書</dt><dd>${d.type==='advance'?'買ったあとに出す':d.rec?'添付済み':'あとで出す（7日以内）'}</dd></dl>`
+  +(dup?'<div class="dup">同じ日付・金額・店名の申請がすでにあります。二重に送っていないか確かめてください。</div>':'')+'<p class="note">承認される前なら、取り下げてやり直せます。</p>';f='<button class="big" data-a="submit">送信する</button>';}
+ return hd+`<div class="scr">${b}</div>`+(f?`<div class="foot">${f}</div>`:'');};
+
+VIEW.rcpt=v=>{const r=R(v.id),d=U.rd,g=allocSum(r);let b;
+ if(d.reading)b=`<div class="load"><div class="spin"></div>領収書を読み取っています…</div>`;
+ else if(!d.rec)b=q('買ったものの領収書を出してください')+`<p class="mute">${esc(r.item)}・受け取った額 ${yen(g)}</p>`+fileOpt('rcpt','撮影する','紙のレシートをカメラで撮ります','image/*',1)+fileOpt('rcpt','ファイルから選ぶ','電子領収書（PDF・画像）','image/*,application/pdf',0)+actOpt('sampleR','サンプル領収書で試す','試作用');
+ else{const rest=g-num(d.used);b=q('使った額を確かめてください')+(d.ocrFail?'<div class="fail"><b>うまく読めませんでした。</b>手で入力してください。</div>':'')
+  +`<div class="chk"><div class="th">${recFig(d.rec)}</div><div><label class="fld" style="margin:0"><span>使った額（円）</span><input class="amtin" data-g="used" inputmode="numeric" value="${esc(d.used)}"></label><p class="note" id="rest">${restText(rest)}</p></div></div>${d.rec.kind==='paper'?'<p class="note">紙の原本は、会計担当に直接渡してください。</p>':''}<p class="err" id="err"></p>`;}
+ return head('領収書を出す')+`<div class="scr">${b}</div>`+(d.rec&&!d.reading?'<div class="foot"><button class="big" data-a="submitR">提出する</button></div>':'');};
+const restText=x=>x>0?`余り <b>${yen(x)}</b> は会計担当に返します`:x<0?`受け取った額を${yen(-x)}超えています。差額は会計担当が確認します`:'余りはありません';
+
+function suggest(a,cat){const ok=CATS[cat][1],av2=bal('f2').av;
+ if(ok&&av2>=a)return{al:[['f2',a]],why:`援助金で出せます。残高${yen(av2)}`};
+ if(ok&&av2>0)return{al:[['f2',av2],['f1',a-av2]],why:`援助金の残りが${yen(av2)}のため、残りを部費で出します`};
+ return{al:[['f1',a]],why:ok?'援助金の残高がないため部費です':`${CATS[cat][0]}は援助金の対象外のため部費です`};}
+function curAlloc(){const r=R(U.rv.id),sg=suggest(r.amount,U.rv.cat);if(U.rv.mode==='auto'||!U.rv.split)return sg.al;return[['f2',U.rv.split.f2],['f1',U.rv.split.f1]];}
+VIEW.review=v=>{const r=R(v.id);if(!U.rv||U.rv.id!==r.id)U.rv={id:r.id,cat:r.cat,mode:'auto',split:null,reason:''};
+ const rv=U.rv,sg=suggest(r.amount,rv.cat),self=r.by===me();
+ if(rv.mode==='split'&&!rv.split){const o={f1:0,f2:0};for(const[f,a]of sg.al)o[f]=a;rv.split=o;}
+ const mis=r.rec&&r.rec.amount&&r.rec.amount!==r.amount?`<p class="err">読み取り ${yen(r.rec.amount)} と入力 ${yen(r.amount)} が違います</p>`:'';
+ const sp=rv.mode==='split'?Object.keys(FUNDS).map(f=>`<label class="fld"><span>${FUNDS[f]}（使える ${yen(bal(f).av)}）</span><input data-sp="${f}" inputmode="numeric" value="${rv.split[f]}"></label>`).join('')+`<p class="note" id="spchk"></p>`:sg.al.map(([f,a])=>`<div class="al"><span>${FUNDS[f]}</span><b>${yen(a)}</b></div>`).join('');
+ return head('申請の確認')+`<div class="scr"><div class="chk"><div class="th">${recFig(r.rec,r.type==='advance')}</div><div><p class="kind">${r.type==='advance'?'これから買う（補助申請）':'もう買った（立替精算）'}</p><p class="amt">${yen(r.amount)}</p>${mis}</div></div>
+ <dl class="kv"><dt>申請者</dt><dd>${esc(P[r.by])}</dd><dt>品目</dt><dd>${esc(r.item)}</dd><dt>店</dt><dd>${esc(r.store||'—')}</dd><dt>日付</dt><dd>${md(r.date)}</dd><dt>待ち日数</dt><dd>${-r.day?(-r.day)+'日':'今日'}</dd></dl>
+ ${self?`<div class="dup">自分の申請は自分で承認できません。会計担当以外の幹部（部長の${esc(P.b1)}さん）が承認します。</div>`:`
+ <label class="fld"><span>支出カテゴリ</span><select id="cat">${Object.entries(CATS).map(([k,[n,ok]])=>`<option value="${k}" ${k===rv.cat?'selected':''}>${n}（援助金${ok?'○':'×'}）</option>`).join('')}</select></label>
+ <div class="sug"><small>資金の提案</small><p>${sg.why}</p>${sp}<div class="seg" style="margin-top:10px"><button data-a="mode" data-k="auto" class="${rv.mode==='auto'?'on':''}">提案どおり</button><button data-a="mode" data-k="split" class="${rv.mode==='split'?'on':''}">変更・分割</button></div></div>
+ <label class="fld"><span>理由（差し戻し・却下・例外のとき）</span><textarea id="reason" rows="2">${esc(rv.reason)}</textarea></label><p class="err" id="err"></p>
+ <button class="big" data-a="approve">承認して${yen(r.amount)}を予約する</button><div class="two"><button class="ghost" data-a="decide" data-k="returned">差し戻す</button><button class="ghost dang" data-a="decide" data-k="rejected">却下する</button></div>`}</div>`;};
+
+VIEW.hand=v=>{const r=R(v.id),g=allocSum(r);
+ return head('現金を渡す')+`<div class="scr">${!v.ok?`<div class="cam"><div><div class="vf"></div>${esc(P[r.by])}さんのQRを<br>枠に合わせてください</div></div><button class="big" data-a="scan">読み取った（試作）</button><p class="note">カードリーダーをつないでいる場合は、学生証のタッチでも本人確認できます。ただし金額の大きい受け渡しでは、カードだけを根拠にしません。</p>`
+ :`<p class="okline">✓ ${esc(P[r.by])}さん 本人確認済み</p><p class="huge">${yen(g)}</p><p class="sub">${esc(r.item)}・${r.alloc.map(([f])=>FUNDS[f].split(' ')[0]).join('＋')}</p>${r.type==='reimburse'&&r.rec&&r.rec.kind==='paper'?'<label class="consent"><input type="checkbox" id="origchk">紙の領収書の原本も受け取った</label>':''}<button class="big" data-a="handed" data-id="${r.id}">この金額を渡しました</button><p class="note">部員の端末で「受け取りました」が押されると記録が確定します。</p>`}</div>`;};
+
+VIEW.settle=v=>{const r=R(v.id),g=allocSum(r),rest=g-r.used;
+ return head('精算する')+`<div class="scr"><div class="chk"><div class="th">${recFig(r.rec)}</div><div><p class="kind">${esc(P[r.by])}・${esc(r.item)}</p><dl class="kv" style="margin:8px 0"><dt>渡した額</dt><dd>${yen(g)}</dd><dt>使った額</dt><dd>${yen(r.used)}</dd></dl></div></div>
+ ${r.rec&&r.rec.amount!==r.used?`<p class="err">領収書の読み取り ${yen(r.rec.amount)} と使った額が違います</p>`:''}
+ <p class="kind" style="text-align:center;margin-top:16px">${rest>=0?'返してもらう余り':'追加で渡す額'}</p><p class="huge" style="margin-top:4px">${yen(Math.abs(rest))}</p>
+ ${r.rec&&r.rec.kind==='paper'?'<label class="consent"><input type="checkbox" id="origchk">紙の領収書の原本を受け取った</label>':''}<p class="err" id="err"></p>
+ <button class="big" data-a="settle" data-id="${r.id}">${rest>0?`余り${yen(rest)}を受け取って完了`:rest<0?`${yen(-rest)}を渡して完了`:'精算を完了する'}</button></div>`;};
+
+VIEW.loanNew=v=>{const l=U.ld,s=v.step;let b='',f='';
+ if(s===1){const recent=[...new Set(D.loans.filter(x=>x.from===me()||x.to===me()).map(x=>x.from===me()?x.to:x.from))];const others=Object.keys(P).filter(k=>k!==me()&&!recent.includes(k));
+  b=q('誰に貸しましたか？')+[...recent,...others].map((k,i)=>`<button class="choice" data-a="lpick" data-k="${k}"><b>${esc(P[k])}</b>${i<recent.length?'<span>最近の相手</span>':''}</button>`).join('')+`<p class="note">部の活動のために立て替えたお金なら、<button class="bk" style="padding:0" data-a="apply">立替精算を申請する ›</button></p>`;}
+ if(s===2){b=q('いくら貸しましたか？')+`<p class="shown" id="lamt">${yen(num(l.amount))}</p><div class="keys">${['1','2','3','4','5','6','7','8','9','00','0','⌫'].map(k=>`<button data-a="key" data-k="${k}">${k}</button>`).join('')}</div><label class="fld"><span>メモ（任意）</span><input id="memo" value="${esc(l.memo)}" placeholder="例：昼ごはん"></label>`;f='<button class="big" data-a="lnext">次へ</button>';}
+ if(s===3){b=q('この内容で記録します')+`<p class="amt" style="font-size:44px">${yen(num(l.amount))}</p><dl class="kv"><dt>貸した相手</dt><dd>${esc(P[l.to])}</dd><dt>メモ</dt><dd>${esc(l.memo||'—')}</dd></dl><p class="note">${esc(sn(l.to))}さんに確認が届き、「そうです」が押されると記録が成立します。アプリは記録だけを行い、送金や取り立てはしません。</p>
+  <label class="consent"><input type="checkbox" id="consent"><span><b>この記録は幹部にも見えます。</b>トラブルが起きたときに確認するためです。理解したうえで記録します。</span></label>`;f='<button class="big" id="lsend" data-a="lsend" disabled>記録する</button>';}
+ return `<div class="hd"><button class="bk" data-a="back">‹ 戻る</button><b>${s}/3</b><span></span></div><div class="scr">${b}</div>`+(f?`<div class="foot">${f}</div>`:'');};
+
+function tabbar(){const t=[['home','ホーム',I.home],['hist','履歴',I.hist],['loans','貸し借り',I.loan]];if(U.role==='treasurer')t.push(['admin','管理',I.admin]);
+ return `<nav class="tabs">${t.map(([k,l,ic])=>`<button data-a="tab" data-k="${k}" class="${U.tab===k?'on':''}">${ic}<span>${l}</span></button>`).join('')}</nav>`;}
+const app=document.getElementById('app');
+function render(){const v=U.view;const body=v?VIEW[v.name](v):TAB[U.tab]();
+ app.innerHTML=`<div class="sb"><span>9:41</span><svg width="26" height="12" viewBox="0 0 26 12" aria-hidden="true"><rect x=".5" y=".5" width="22" height="11" rx="3" fill="none" stroke="currentColor"/><rect x="2" y="2" width="16" height="8" rx="1.5" fill="currentColor"/><rect x="23.5" y="4" width="2" height="4" rx="1" fill="currentColor"/></svg></div>`+body+(v?'':tabbar())+(U.toast?`<div class="toast"><span>${esc(U.toast.msg)}</span>${U.toast.undo?'<button data-a="undo">元に戻す</button>':''}</div>`:'');
+ renderPanel();}
+function toast(msg,undo){clearTimeout(U.tt);U.toast={msg,undo};U.tt=setTimeout(()=>{U.toast=null;render();},undo?10000:3500);}
+const err=m=>{const e=document.getElementById('err');if(e)e.textContent=m;};
+
+function renderPanel(){document.querySelectorAll('#roles button').forEach(b=>b.classList.toggle('on',b.dataset.k===U.role));
+ let h='';const r=M.run;
+ if(r)h+=`<div class="live"><span>計測中</span><b id="mt">${sec(Date.now()-r.t0)}</b><span>いま ${typeof r.cur==='number'?r.cur+'/5 '+SN[r.cur]:'—'}</span></div>`;
+ if(!r&&!M.runs.length)h+='<p class="mute">まだ計測していません。目安は「説明なしで1分以内・5画面以内で送信できる」です。</p>';
+ h+=M.runs.slice(0,3).map(x=>{const ks=[1,2,3,4,5].filter(k=>x.per[k]);if(!ks.length)return '';const mx=Math.max(...ks.map(k=>x.per[k]));const w=ks.reduce((a,k)=>x.per[k]>x.per[a]?k:a,ks[0]);
+  return `<div class="run"><div class="rh"><b>${sec(x.total)}</b><span class="${x.ok&&x.total<=60000?'okc':'ngc'}">${x.ok?(x.total<=60000?'送信・目安内':'送信・目安超え'):'途中で離脱：'+esc(x.why)}</span><span class="mute">戻る ${x.backs}回</span></div>${ks.map(k=>`<div class="pr"><span>${k}/5 ${SN[k]}</span><span class="pb"><i class="${k===w?'w':''}" style="width:${x.per[k]/mx*100}%"></i></span><span>${(x.per[k]/1000).toFixed(1)}秒</span></div>`).join('')}<p class="mute" style="margin:6px 0 0">最も止まった画面：${w}/5 ${SN[w]}</p></div>`;}).join('');
+ document.getElementById('measure').innerHTML=h;}
+
+function startApply(fix){U.draft=fix?{type:fix.type,purpose:'club',item:fix.item,store:fix.store,date:fix.date,amount:String(fix.amount),rec:fix.rec,fixId:fix.id}:{type:null,purpose:null,item:'',store:'',date:iso(0),amount:'',rec:null};
+ const s=fix?4:1;U.view={name:'apply',step:s};M.start(s);render();}
+function go(step,back){U.view={name:'apply',step};M.go(step,back);render();}
+function ocr(tg,base){const st=tg==='apply'?U.draft:U.rd;st.reading=true;st.rec=base;render();
+ setTimeout(()=>{st.reading=false;const fail=document.getElementById('ocrfail').checked;st.ocrFail=fail;
+  if(tg==='apply'){if(!fail){const s=SAMPLES[U.si=(U.si+1)%SAMPLES.length];Object.assign(st,{item:s.item,store:s.store,amount:String(s.amount),cat:s.cat,date:iso(0)});Object.assign(st.rec,{store:s.store,item:s.item,amount:s.amount,date:iso(0)});}else{Object.assign(st,{item:'',store:'',amount:''});}
+   if(U.view&&U.view.name==='apply')go(4);}
+  else{const r=R(st.id),a=Math.round(allocSum(r)*.9/10)*10;if(!fail){st.used=String(a);Object.assign(st.rec,{store:r.store,item:r.item,amount:a,date:iso(0)});}render();}},1100);}
+
+ACT.tab=b=>{U.tab=b.dataset.k;U.view=null;render();};
+ACT.role=b=>{if(M.run)M.end(false,'役割を切り替え');U.role=b.dataset.k;U.view=null;U.tab='home';render();};
+ACT.goadmin=b=>{U.tab='admin';U.admin=b.dataset.k;U.view=null;render();};
+ACT.seg=b=>{U.admin=b.dataset.k;render();};
+ACT.apply=()=>startApply();
+ACT.home=()=>{U.view=null;U.tab='home';render();};
+ACT.quit=()=>{M.end(false,`${U.view.step}/5でやめた`);U.view=null;render();};
+ACT.back=()=>{const v=U.view;if(!v)return;
+ if(v.name==='apply'){if(v.step==='personal'){U.view={name:'apply',step:2};render();return;}if(v.step===1||(U.draft.fixId&&v.step===4)){ACT.quit();return;}go(v.step-1,true);return;}
+ if(v.name==='loanNew'&&v.step>1){U.view={name:'loanNew',step:v.step-1};render();return;}
+ U.view=null;render();};
+ACT.pick=b=>{const d=U.draft,f=b.dataset.f,val=b.dataset.val;d[f]=val;
+ if(f==='type')go(2);
+ else if(val==='club')go(3);
+ else if(val==='personal'){M.end(false,'個人の買い物を選択');U.view={name:'apply',step:'personal'};render();}
+ else{M.end(false,'貸し借りへ移動');ACT.loanNew();}};
+ACT.sample=()=>ocr('apply',{kind:'paper'});
+ACT.later=()=>{U.draft.rec=null;U.draft.ocrFail=false;go(4);};
+ACT.next=()=>{const v=U.view,d=U.draft;if(!(num(d.amount)>0)||!String(d.item).trim())return err('品目と金額を入れてください');if(d.type==='advance'&&v.step===3)d.rec=null;go(v.step+1);};
+ACT.submit=()=>{const d=U.draft,a=num(d.amount);
+ if(d.fixId)Object.assign(R(d.fixId),{item:d.item,store:d.store,date:d.date,amount:a,status:'pending',reason:null,day:0,rec:d.rec});
+ else D.req.unshift({id:'r'+(++D.seq),by:me(),type:d.type,item:d.item.trim(),store:d.store.trim(),date:d.date,amount:a,cat:d.cat||guessCat(d.item),day:0,status:'pending',rec:d.rec});
+ save();M.end(true);U.view={name:'apply',step:'done'};render();};
+ACT.open=b=>{const v=b.dataset.v,id=b.dataset.id;if(v==='rcpt')U.rd={id,used:'',rec:null};if(v==='review')U.rv=null;U.view={name:v,id};render();};
+ACT.fix=b=>startApply(R(b.dataset.id));
+ACT.withdraw=b=>{R(b.dataset.id).status='withdrawn';save();U.view=null;toast('取り下げました');render();};
+ACT.gotCash=b=>{const r=R(b.dataset.id);
+ if(r.type==='advance'){r.status='paid';r.due=7;toast('記録しました。買ったら領収書を出してください');}
+ else{for(const[f,a]of r.alloc){D.led.push([f,'release',a,r.item,r.id],[f,'spend',a,r.item,r.id]);}r.status='settled';toast('受け取りを記録しました。精算完了です');}
+ save();U.view=null;render();};
+ACT.sampleR=()=>ocr('rcpt',{kind:'paper'});
+ACT.submitR=()=>{const d=U.rd,r=R(d.id);if(!(num(d.used)>0))return err('使った額を入れてください');r.used=num(d.used);r.rec=d.rec;r.status='receipt';save();U.view=null;const rest=allocSum(r)-r.used;toast(rest>0?`提出しました。余り${yen(rest)}を会計担当に返してください`:'提出しました');render();};
+ACT.mode=b=>{U.rv.mode=b.dataset.k;render();};
+ACT.approve=()=>{const r=R(U.rv.id),al=curAlloc().filter(x=>x[1]>0),sum=al.reduce((s,x)=>s+x[1],0);
+ if(sum!==r.amount)return err(`割り当ての合計（${yen(sum)}）が申請額と合いません`);
+ for(const[f,a]of al)if(a>bal(f).av)return err(`${FUNDS[f]}の使える残高（${yen(bal(f).av)}）を超えています`);
+ if(al.some(x=>x[0]==='f2')&&!CATS[U.rv.cat][1]&&!U.rv.reason.trim())return err('援助金の対象外です。例外として出すときは理由を書いてください');
+ r.status='approved';r.alloc=al;r.cat=U.rv.cat;for(const[f,a]of al)D.led.push([f,'reserve',a,r.item,r.id]);save();
+ U.view=null;toast(`承認しました（${al.map(([f,a])=>FUNDS[f].split(' ')[0]+' '+yen(a)).join('＋')}）`,()=>{r.status='pending';delete r.alloc;D.led=D.led.filter(e=>!(e[4]===r.id&&e[1]==='reserve'));save();});render();};
+ACT.decide=b=>{const r=R(U.rv.id),why=U.rv.reason.trim();if(!why)return err('理由を一言入れてください。部員に通知されます');r.status=b.dataset.k;r.reason=why;save();U.view=null;toast(b.dataset.k==='returned'?'差し戻しました':'却下しました');render();};
+ACT.scan=()=>{U.view={...U.view,ok:true};render();};
+ACT.handed=b=>{const r=R(b.dataset.id);const o=document.getElementById('origchk');if(o&&o.checked)r.origAt=0;r.status='handed';D.cash.push(['out',allocSum(r),r.item+(r.type==='advance'?' 前渡し':' 立替')]);save();U.view=null;toast('渡した記録をしました。部員の受け取り確認を待っています');render();};
+ACT.settle=b=>{const r=R(b.dataset.id),o=document.getElementById('origchk');if(o&&!o.checked)return err('原本を受け取ってから完了にします');
+ let left=r.used;for(const[f,a]of r.alloc){D.led.push([f,'release',a,r.item,r.id]);const s=Math.min(a,left);if(s>0)D.led.push([f,'spend',s,r.item,r.id]);left-=s;}
+ if(left>0)D.led.push([r.alloc[r.alloc.length-1][0],'spend',left,r.item+'（超過分）',r.id]);
+ const rest=allocSum(r)-r.used;if(rest)D.cash.push([rest>0?'in':'out',Math.abs(rest),r.item+(rest>0?' 余り返却':' 追加支払い')]);
+ r.returned=Math.max(0,rest);r.origAt=0;r.status='settled';save();U.view=null;toast('精算を完了しました');render();};
+ACT.recon=()=>{const a=document.getElementById('actual').value;if(!a)return;D.recon={diff:num(a)-bookCash()};save();toast('照合を記録しました');render();};
+ACT.loan=b=>{const l=D.loans.find(x=>x.id===b.dataset.id),k=b.dataset.k;
+ if(k==='yes'){l.status='approved';toast('記録しました');}if(k==='no'){l.status='denied';toast(`${sn(l.from)}さんに「確認されていません」と伝えます`);}
+ if(k==='repay'){l.status='repay';toast(`${sn(l.from)}さんの確認を待っています`);}if(k==='done'){l.status='settled';toast('精算済みにしました');}save();render();};
+ACT.loanNew=()=>{U.ld={step:1,to:null,amount:'',memo:''};U.view={name:'loanNew',step:1};render();};
+ACT.lpick=b=>{U.ld.to=b.dataset.k;U.view={name:'loanNew',step:2};render();};
+ACT.key=b=>{const l=U.ld,k=b.dataset.k;l.amount=k==='⌫'?l.amount.slice(0,-1):(l.amount+k).replace(/^0+/,'').slice(0,7);document.getElementById('lamt').textContent=yen(num(l.amount));};
+ACT.lnext=()=>{if(num(U.ld.amount)>0){U.view={name:'loanNew',step:3};render();}};
+ACT.lsend=()=>{const l=U.ld;D.loans.unshift({id:'L'+(++D.seq),from:me(),to:l.to,amount:num(l.amount),memo:l.memo.trim(),status:'proposed',day:0});save();U.view=null;U.tab='loans';toast(`${sn(l.to)}さんに確認が届きます`);render();};
+ACT.undo=()=>{const u=U.toast&&U.toast.undo;U.toast=null;clearTimeout(U.tt);if(u)u();render();};
+ACT.reset=b=>{if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='もう一度押すと初期データに戻ります';setTimeout(()=>{b.classList.remove('armed');b.textContent='初期データに戻す';},4000);return;}
+ D=seed();save();M.runs=[];M.run=null;Object.assign(U,{tab:'home',view:null,toast:null});b.classList.remove('armed');b.textContent='初期データに戻す';render();};
+
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=ACT[b.dataset.a];if(f)f(b,e);});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[role=button]'))e.target.click();});
+document.addEventListener('input',e=>{const t=e.target;
+ if(t.dataset.f&&U.draft)U.draft[t.dataset.f]=t.value;
+ if(t.dataset.g&&U.rd){U.rd[t.dataset.g]=t.value;const el=document.getElementById('rest');if(el)el.innerHTML=restText(allocSum(R(U.rd.id))-num(t.value));}
+ if(t.dataset.sp&&U.rv){U.rv.split[t.dataset.sp]=num(t.value);const sum=U.rv.split.f1+U.rv.split.f2,a=R(U.rv.id).amount,el=document.getElementById('spchk');if(el)el.textContent=sum===a?'合計が申請額と一致しています':`合計 ${yen(sum)}／申請額 ${yen(a)}`;}
+ if(t.id==='memo'&&U.ld)U.ld.memo=t.value;
+ if(t.id==='reason'&&U.rv)U.rv.reason=t.value;
+ if(t.id==='actual'){const el=document.getElementById('diff'),d=num(t.value)-bookCash();el.textContent=t.value?(d===0?'差額はありません':`差額 ${d>0?'+':'−'}${yen(Math.abs(d))}（${d>0?'金庫が多い':'金庫が少ない'}）`):'';el.style.color=d?'var(--warn)':'var(--ok)';}});
+document.addEventListener('change',e=>{const t=e.target;
+ if(t.dataset.file&&t.files[0]){const f=t.files[0],pdf=f.type==='application/pdf';let url=null;if(!pdf)try{url=URL.createObjectURL(f)}catch(_){}
+  ocr(t.dataset.file,{kind:pdf?'electronic':'paper',img:url,pdf,name:f.name});}
+ if(t.id==='consent'){const b=document.getElementById('lsend');if(b)b.disabled=!t.checked;}
+ if(t.id==='cat'&&U.rv){U.rv.cat=t.value;U.rv.split=null;render();}});
+setInterval(()=>{const q=document.getElementById('qrt');if(q&&U.view){const s=Math.floor(Date.now()/1000)%30;q.textContent=`あと${30-s}秒で新しいQRに変わります（スクリーンショットは使えません）`;if(s===0){const b=document.getElementById('qr');if(b)b.innerHTML=qr(U.view.id);}}
+ const mt=document.getElementById('mt');if(mt&&M.run)mt.textContent=sec(Date.now()-M.run.t0);},1000);
+render();
+}
+</script>
