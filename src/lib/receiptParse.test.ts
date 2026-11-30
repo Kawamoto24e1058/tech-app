@@ -55,6 +55,10 @@ TEL 03-1234-5678
     expect(parseReceipt('秋月 電子 通商\n合 計 ¥1,870', today)).toMatchObject({ store: '秋月電子通商', amount: 1870 })
   })
 
+  it('ゴミのような短い文字列や10円未満の額は採用しない', () => {
+    expect(parseReceipt('mn\n¥4\n合計 7', today)).toEqual({ amount: undefined, date: undefined, store: undefined })
+  })
+
   it('読めない文字列では何も返さない', () => {
     expect(parseReceipt('#### ---- ????', today)).toEqual({ amount: undefined, date: undefined, store: undefined })
   })

@@ -3,7 +3,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { receiptUrl } from '../lib/api'
 import { stepIndex } from '../lib/format'
 import { useMe } from '../lib/hooks'
-import { readReceipt, type OcrResult } from '../lib/ocr'
+import { readReceipt, type OcrProgress, type OcrResult } from '../lib/ocr'
 import type { Receipt, Req } from '../lib/types'
 import { prepareImage } from '../lib/upload'
 
@@ -88,17 +88,26 @@ export type PickedReceipt = { blob: Blob; kind: 'paper' | 'electronic'; preview:
 
 /** 撮影 / ファイル選択 → 縮小 → 読み取り */
 export function ReceiptPicker({ onPicked, extra }: { onPicked: (p: PickedReceipt) => void; extra?: ReactNode }) {
-  const [reading, setReading] = useState(false)
+  const [reading, setReading] = useState<OcrProgress | null>(null)
   const pick = async (file: File | undefined) => {
     if (!file) return
-    setReading(true)
+    setReading({ label: '画像を準備しています', percent: null })
     const pdf = file.type === 'application/pdf'
     const blob = pdf ? file : await prepareImage(file)
-    const ocr = await readReceipt(blob)
-    setReading(false)
+    const ocr = await readReceipt(blob, setReading)
+    setReading(null)
     onPicked({ blob, kind: pdf ? 'electronic' : 'paper', preview: pdf ? null : URL.createObjectURL(blob), ocr })
   }
-  if (reading) return <Loading label="領収書を読み取っています…（初回は少し時間がかかります）" />
+  if (reading) {
+    return (
+      <div className="load">
+        <div className="spin" />
+        <b style={{ color: 'var(--ink)' }}>{reading.label}{reading.percent != null ? `　${reading.percent}%` : '…'}</b>
+        {reading.percent != null && <div className="bar" style={{ width: '70%', margin: 0 }}><i className="av" style={{ width: `${reading.percent}%` }} /></div>}
+        <span style={{ fontSize: 14 }}>読み取れなかったときは、手で入力できます</span>
+      </div>
+    )
+  }
   return (
     <>
       <label className="choice">

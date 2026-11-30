@@ -53,7 +53,9 @@ export default function RequestDetail() {
         <h2 className="item">{r.title}</h2>
         <p className="amt">{yen(given(r))}</p>
         <Steps r={r} />
-        <p className="nx">{nextLine(r)}</p>
+        {['returned', 'rejected'].includes(r.status) && r.decision_reason
+          ? <div className="dup"><b>{r.status === 'returned' ? '差し戻されました' : '却下されました'}</b><br />理由：{r.decision_reason}</div>
+          : <p className="nx">{nextLine(r)}</p>}
 
         {mine && r.status === 'approved' && <HandoverCode requestId={r.id} />}
         {mine && r.status === 'handed' && (

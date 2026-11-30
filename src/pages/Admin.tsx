@@ -8,7 +8,7 @@ import { parseMemberLines } from '../lib/members'
 import { useAsync, useMe } from '../lib/hooks'
 import type { FundBalance, LedgerKind, Req, Role } from '../lib/types'
 
-const TABS = [['queue', '承認'], ['cash', '現金・精算'], ['funds', '残高'], ['recon', '照合'], ['members', '名簿']] as const
+const TABS = [['queue', '承認'], ['cash', '現金'], ['funds', '残高'], ['recon', '照合'], ['members', '名簿']] as const
 type Tab = (typeof TABS)[number][0]
 
 export default function Admin() {
@@ -140,7 +140,7 @@ function Funds() {
   const run = async (fn: string, args: Record<string, unknown>, msg: string, after?: () => void) => {
     try { await rpc(fn, args); toast(msg); after?.(); reload() } catch (e) { toast((e as Error).message) }
   }
-  const all = balances.data
+  const all = [...balances.data].sort((a, b) => b.fiscal_year - a.fiscal_year || (a.kind === 'subsidy' ? -1 : 1) - (b.kind === 'subsidy' ? -1 : 1) || a.name.localeCompare(b.name))
   const nameOf = (id: string) => all.find((f) => f.id === id)?.name ?? ''
   const active = all.filter((f) => f.active)
   const inactive = all.filter((f) => !f.active)
@@ -158,7 +158,10 @@ function Funds() {
           <div><i className="rs" />予約中<b>{yen(f.reserved)}</b></div>
           <div><i className="av" />使える残高<b>{yen(f.available)}</b></div>
         </div>
-        <p className="mute" style={{ margin: '8px 0 0' }}>入金 {yen(f.income)}{f.adjusted ? `　調整・繰越 ${f.adjusted > 0 ? '+' : '−'}${yen(Math.abs(f.adjusted))}` : ''} − 支出済み − 予約中</p>
+        <div className="lg" style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--line)' }}>
+          <div><i />入金<b>{yen(f.income)}</b></div>
+          {f.adjusted !== 0 && <div><i />調整・繰越<b>{f.adjusted > 0 ? '+' : '−'}{yen(Math.abs(f.adjusted))}</b></div>}
+        </div>
       </section>
     )
   }
@@ -342,6 +345,7 @@ function Members() {
   const [nm, setNm] = useState({ name: '', email: '', grade: '' })
   const [edit, setEdit] = useState<{ id: string; name: string; grade: string } | null>(null)
   const [bulk, setBulk] = useState('')
+  const [mq, setMq] = useState('')
   if (list.error) return <ErrorBox message={list.error} onRetry={list.reload} />
   if (!list.data) return <Loading />
   const save = async (fn: () => Promise<unknown>, msg: string) => {
@@ -382,7 +386,9 @@ function Members() {
         )
       })()}
       <h3>部員 {list.data.filter((m) => m.active).length}人</h3>
-      {list.data.map((m) => (
+      {list.data.length > 8 && <label className="fld" style={{ marginTop: 0 }}><span>名前・メールで探す</span>
+        <input value={mq} onChange={(e) => setMq(e.target.value)} placeholder="例：山田、25j" /></label>}
+      {list.data.filter((m) => { const k = mq.replace(/\s/g, '').toLowerCase(); return !k || (m.name + m.email).replace(/\s/g, '').toLowerCase().includes(k) }).map((m) => (
         <div className="mrow" key={m.id} style={m.active ? undefined : { opacity: 0.5 }}>
           {edit?.id === m.id ? (
             <div style={{ gridColumn: '1/-1' }}>

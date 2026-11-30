@@ -92,6 +92,7 @@ export function LoanNew() {
   const [note, setNote] = useState('')
   const [consent, setConsent] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [query, setQuery] = useState('')
 
   const recent = [...new Set((loans.data ?? []).filter((l) => l.lender_id === me.id || l.borrower_id === me.id)
     .map((l) => (l.lender_id === me.id ? l.borrower_id : l.lender_id)))]
@@ -116,11 +117,14 @@ export function LoanNew() {
   if (step === 1) {
     body = <><p className="q">誰に貸しましたか？</p>
       {!names.data && <Loading />}
-      {people.map((p) => (
+      {people.length > 6 && <label className="fld" style={{ marginTop: 0, marginBottom: 12 }}><span>名前で探す</span>
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="例：田中" /></label>}
+      {people.filter((p) => !query.trim() || p.name.replace(/\s/g, '').includes(query.replace(/\s/g, ''))).slice(0, query.trim() ? 50 : 12).map((p) => (
         <button key={p.id} className="choice" onClick={() => { setTo(p.id); setStep(2) }}>
           <b>{p.name}</b>{recent.includes(p.id) && <span>最近の相手</span>}
         </button>
       ))}
+      {!query.trim() && people.length > 12 && <p className="note">ほかの人は名前で探してください</p>}
       <p className="note">部の活動のための立替なら <Link to="/apply">立替精算を申請する ›</Link></p></>
   }
   if (step === 2) {

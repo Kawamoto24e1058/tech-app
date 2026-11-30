@@ -14,13 +14,14 @@ const toHalfWidth = (s: string) =>
 
 const toNumber = (s: string) => Number(s.replace(/[,\s]/g, ''))
 const MAX = 10_000_000
+const MIN = 10 // 10円未満の「合計」はOCRの誤りとみなす
 
 const TOTAL_KEY = /(合\s*計|総\s*額|お?買\s*上\s*げ?|ご?請\s*求\s*額|領\s*収\s*金\s*額|お?支\s*払\s*い?\s*額|TOTAL)/i
 const NOT_TOTAL = /(小\s*計|対\s*象|お?預\s*り|釣|点\s*数|ポイント|内\s*税|消費税|税\s*率)/
 const NUM = /¥?\s*(\d{1,3}(?:,\d{3})+|\d+)\s*円?/g
 
 function numbersIn(line: string): number[] {
-  return [...line.matchAll(NUM)].map((m) => toNumber(m[1])).filter((n) => n > 0 && n < MAX)
+  return [...line.matchAll(NUM)].map((m) => toNumber(m[1])).filter((n) => n >= MIN && n < MAX)
 }
 
 function findAmount(lines: string[]): number | undefined {
@@ -38,7 +39,7 @@ function findAmount(lines: string[]): number | undefined {
     if (NOT_TOTAL.test(line)) continue
     for (const m of line.matchAll(/¥\s*(\d{1,3}(?:,\d{3})+|\d+)|(\d{1,3}(?:,\d{3})+|\d+)\s*円/g)) {
       const n = toNumber(m[1] ?? m[2])
-      if (n > best && n < MAX) best = n
+      if (n > best && n >= MIN && n < MAX) best = n
     }
   }
   return best || undefined
@@ -78,8 +79,10 @@ const NOT_STORE = /(領\s*収\s*書|レシート|TEL|電話|〒|登録番号|htt
 function findStore(lines: string[]): string | undefined {
   for (const line of lines.slice(0, 6)) {
     if (NOT_STORE.test(line)) continue
-    const letters = line.match(/[A-Za-z\u3040-\u30ff\u3400-\u9fff]/g)?.length ?? 0
-    if (letters >= 2 && letters / line.length > 0.5) return line.replace(/\s{2,}/g, ' ').slice(0, 40)
+    const cjk = line.match(/[\u3040-\u30ff\u3400-\u9fff]/g)?.length ?? 0
+    const latin = line.match(/[A-Za-z]/g)?.length ?? 0
+    // 日本語2文字以上、または英字4文字以上で、記号ばかりでない行だけを店名とみなす
+    if ((cjk >= 2 || latin >= 4) && (cjk + latin) / line.length > 0.5) return line.replace(/\s{2,}/g, ' ').slice(0, 40)
   }
   return undefined
 }
