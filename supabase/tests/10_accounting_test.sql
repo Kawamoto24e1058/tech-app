@@ -361,6 +361,26 @@ select tst.err(format($$select public.record_collection_spend(%L, 100, 'x')$$, t
 select public.close_collection(tst.id('col'), false);
 select tst.ok((select closed_at is null from public.collections where id = tst.id('col')), '締めを解除できる');
 
+\echo '--- 集金の出欠'
+:as_officer
+select tst.put('rsvp', public.create_collection('合宿', 5000, null, null, jsonb_build_array(
+  jsonb_build_object('member_id', tst.id('m_a'), 'amount', 5000), jsonb_build_object('member_id', tst.id('m_b'), 'amount', 5000)), true, '{}', true));
+select tst.ok((select rsvp from public.collections where id = tst.id('rsvp')), '出欠を取る集金を作れる');
+:as_a
+select public.respond_collection(tst.id('rsvp'), false);
+select tst.ok((select status = 'exempt' and attending = false from public.collection_members where collection_id = tst.id('rsvp')), '不参加と答えると自動で免除');
+select public.respond_collection(tst.id('rsvp'), true);
+select tst.ok((select status = 'unpaid' and attending from public.collection_members where collection_id = tst.id('rsvp')), '参加に変えると支払い対象に戻る');
+select public.report_collection_paid(tst.id('rsvp'), 'cash');
+select tst.err(format($$select public.respond_collection(%L, false)$$, tst.id('rsvp')), '%幹部に連絡%', '払ったあとは自分で不参加にできない');
+reset role; select tst.login('c@ex.jp'); set role authenticated;
+select tst.err(format($$select public.respond_collection(%L, true)$$, tst.id('rsvp')), '%対象になっていません%', '対象でない部員は答えられない');
+:as_officer
+select public.set_collection_exempt(tst.entry(tst.id('rsvp'), tst.id('m_b')), true, '幹部が免除');
+:as_b
+select public.respond_collection(tst.id('rsvp'), true);
+select tst.ok((select status from public.collection_members where collection_id = tst.id('rsvp')) = 'exempt', '幹部が決めた免除は本人の回答で外れない');
+
 \echo '--- 名簿の管理と履歴'
 :as_treasurer
 update public.members set roles = '{officer,treasurer,president}' where email = 'treas@ex.jp';

@@ -43,7 +43,7 @@ export const api = {
     q<{ id: string; book_amount: number; actual_amount: number; created_at: string }[]>(
       supabase.from('reconciliations').select('*').order('created_at', { ascending: false }).limit(6)),
   collections: () =>
-    q<Collection[]>(supabase.from('collections').select('*, collection_members(id, member_id, amount, status, reported_method, paid_method)')
+    q<Collection[]>(supabase.from('collections').select('*, collection_members(id, member_id, amount, status, reported_method, paid_method, attending)')
       .order('created_at', { ascending: false }).limit(100)),
   collection: (id: string) =>
     q<Collection>(supabase.from('collections')

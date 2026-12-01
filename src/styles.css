@@ -182,3 +182,8 @@ details summary{cursor:pointer;color:var(--pri);font-weight:700;padding:8px 0}
 .minor{display:flex;gap:12px;flex-wrap:wrap}
 .minor .lnk{padding:4px 0;font-size:13px;color:var(--mute)}
 .grades{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chips button{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;font-size:14px;font-weight:700}
+.chips button.on{border-color:var(--pri);background:var(--soft);color:var(--pri)}
+.copied{width:100%;margin-top:8px;font-size:14px;padding:10px;border:1.5px solid var(--pri);border-radius:10px;background:var(--bg)}
+.install{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}

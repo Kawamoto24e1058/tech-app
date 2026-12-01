@@ -6,6 +6,7 @@ import { downloadCsv, toCsv } from '../lib/csv'
 import { daysUntil, md, toNum, todayISO, yen } from '../lib/format'
 import { useAsync, useMe } from '../lib/hooks'
 import { buildEntries, cleanPricing, guestAmount, memberAmount, type GuestInput } from '../lib/pricing'
+import { copyText, paymentNotice, rsvpNotice } from '../lib/notice'
 import type { Collection, CollectionMember, CollectionStatus, MemberRow } from '../lib/types'
 
 export const COLLECT_LABEL: Record<CollectionStatus, string> = { unpaid: '未払い', reported: '確認待ち', paid: '受け取り済み', exempt: '免除' }
@@ -28,6 +29,7 @@ function MemberPicker({ members, selected, onChange, exclude = [] }: {
   const list = members.filter((m) => m.active && !exclude.includes(m.id))
   const shown = list.filter((m) => !q.trim() || (m.name + m.email).replace(/\s/g, '').toLowerCase().includes(q.replace(/\s/g, '').toLowerCase()))
   const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id])
+  const grades = [...new Set(list.map((m) => m.grade).filter((g): g is string => Boolean(g)))].sort()
   return (
     <div style={{ marginTop: 12 }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'end' }}>
@@ -38,6 +40,15 @@ function MemberPicker({ members, selected, onChange, exclude = [] }: {
         <button className="ghost" style={{ marginTop: 0 }} onClick={() => onChange([...new Set([...selected, ...shown.map((m) => m.id)])])}>{q ? '表示中を全員選ぶ' : '全員を選ぶ'}</button>
         <button className="ghost" style={{ marginTop: 0 }} onClick={() => onChange([])}>選択を外す</button>
       </div>
+      {grades.length > 0 && (
+        <div className="chips">
+          {grades.map((g) => {
+            const ids = list.filter((m) => m.grade === g).map((m) => m.id)
+            const all = ids.every((id) => selected.includes(id))
+            return <button key={g} className={all ? 'on' : ''} onClick={() => onChange(all ? selected.filter((x) => !ids.includes(x)) : [...new Set([...selected, ...ids])])}>{g}（{ids.length}）</button>
+          })}
+        </div>
+      )}
       <div className="picker">
         {shown.map((m) => (
           <label key={m.id} className={selected.includes(m.id) ? 'on' : ''}>
@@ -79,7 +90,7 @@ export function CollectionsTab() {
   const nav = useNavigate()
   const list = useAsync(() => api.collections(), [])
   const members = useAsync(() => api.members(), [])
-  const [f, setF] = useState({ title: '', amount: '', due: '', note: '', cash: true })
+  const [f, setF] = useState({ title: '', amount: '', due: '', note: '', cash: true, rsvp: false })
   const [sel, setSel] = useState<string[]>([])
   const [grades, setGrades] = useState<Record<string, string>>({})
   const [guestPrice, setGuestPrice] = useState('')
@@ -98,7 +109,7 @@ export function CollectionsTab() {
     setBusy(true)
     try {
       const id = await rpc<string>('create_collection', {
-        p_title: f.title, p_amount: base, p_due: f.due || null, p_note: f.note, p_into_cash: f.cash, p_pricing: pricing,
+        p_title: f.title, p_amount: base, p_due: f.due || null, p_note: f.note, p_into_cash: f.cash, p_pricing: pricing, p_rsvp: f.rsvp,
         p_entries: entries.map((e) => ({ member_id: e.member_id, guest_name: e.guest_name, amount: e.amount, category: e.category })),
       })
       toast('集金を作りました')
@@ -164,6 +175,7 @@ export function CollectionsTab() {
               </div>
             </>
           )}
+          <label className="consent"><input type="checkbox" checked={f.rsvp} onChange={(e) => setF({ ...f, rsvp: e.target.checked })} /><span>先に出欠を取る（部員がアプリで「参加する／しない」を答え、不参加の人は自動で対象外になる）</span></label>
           <label className="consent"><input type="checkbox" checked={f.cash} onChange={(e) => setF({ ...f, cash: e.target.checked })} /><span>現金で受け取った分を金庫の出納に記録する（月次照合の対象にする）</span></label>
           <button className="big" disabled={busy || !f.title.trim() || entries.length === 0} onClick={create}>
             {entries.length ? `${entries.length}人・合計 ${yen(total)} の集金を作る` : '対象の人を選んでください'}</button>
@@ -189,6 +201,7 @@ export function CollectionDetail() {
   const [spend, setSpend] = useState({ amount: '', note: '' })
   const [busyId, setBusyId] = useState<string | null>(null)
   const [edit, setEdit] = useState<{ id: string; amount: string; category: string } | null>(null)
+  const [copied, setCopied] = useState<string | null>(null)
 
   const nameOf = (m: CollectionMember) => m.member?.name ?? m.guest_name ?? ''
   const sorted = useMemo(() => [...(col.data?.collection_members ?? [])]
@@ -200,6 +213,12 @@ export function CollectionDetail() {
   const spent = (c.collection_spends ?? []).reduce((t, x) => t + x.amount, 0)
   const cashIn = c.collection_members.filter((m) => m.status === 'paid' && m.paid_method === 'cash').reduce((t, m) => t + m.amount, 0)
   const closed = Boolean(c.closed_at)
+  const members_ = c.collection_members.filter((m) => m.member_id)
+  const noAnswer = members_.filter((m) => m.attending == null && m.status === 'unpaid')
+  const unpaid = c.collection_members.filter((m) => m.status === 'unpaid' && (!c.rsvp || !m.member_id || m.attending !== null))
+  const copy = async (text: string) => {
+    if (await copyText(text)) { setCopied(null); toast('コピーしました。LINEやDiscordに貼ってください') } else setCopied(text)
+  }
   const run = async (fn: string, args: Record<string, unknown>, msg: string, key?: string) => {
     setBusyId(key ?? fn)
     try { await rpc(fn, args); toast(msg); col.reload(); return true } catch (e) { toast((e as Error).message); return false } finally { setBusyId(null) }
@@ -237,6 +256,7 @@ export function CollectionDetail() {
             {m.status === 'paid' && m.paid_method ? `（${METHOD[m.paid_method]}）` : ''}
             {m.status === 'exempt' && m.exempt_reason ? `（${m.exempt_reason}）` : ''}
             {!m.guest_name && m.category ? `・${m.category}` : ''}
+            {c.rsvp && m.member_id && m.status === 'unpaid' ? (m.attending ? '・参加' : '・出欠未回答') : ''}
           </small>
           {!closed && m.status !== 'paid' && (
             <span className="minor">
@@ -279,6 +299,20 @@ export function CollectionDetail() {
         </div>
         <div className="bar"><i className="av" style={{ width: `${s.target ? (s.paid / s.target) * 100 : 0}%` }} /></div>
         {c.into_cash && <p className="note" style={{ marginTop: 0 }}>現金で受け取った {yen(cashIn)} は金庫の出納に記録されています。</p>}
+        {c.rsvp && (
+          <div className="sug" style={{ marginTop: 8 }}>
+            <p style={{ margin: 0 }}>出欠：参加 {members_.filter((m) => m.attending === true).length}人・不参加 {members_.filter((m) => m.attending === false).length}人・未回答 {noAnswer.length}人</p>
+          </div>
+        )}
+        {!closed && (
+          <div className="two" style={{ marginTop: 8 }}>
+            <button className="ghost" style={{ marginTop: 0 }} disabled={unpaid.length === 0} onClick={() => copy(paymentNotice(c.title, c.due, unpaid.map((m) => ({ name: nameOf(m), amount: m.amount }))))}>
+              支払いの催促文</button>
+            {c.rsvp && <button className="ghost" style={{ marginTop: 0 }} disabled={noAnswer.length === 0} onClick={() => copy(rsvpNotice(c.title, c.due, noAnswer.map(nameOf)))}>出欠の催促文</button>}
+          </div>
+        )}
+        {!closed && <p className="note" style={{ marginTop: 4 }}>まだの人の名前入りの文をコピーします。LINEやDiscordに貼って使ってください。</p>}
+        {copied && <textarea className="copied" readOnly rows={6} value={copied} onFocus={(e) => e.target.select()} />}
 
         <div className="seg" style={{ marginTop: 16 }}>
           <button className={filter === 'todo' ? 'on' : ''} onClick={() => setFilter('todo')}>まだ（{c.collection_members.filter((m) => m.status === 'unpaid' || m.status === 'reported').length}）</button>
@@ -335,12 +369,13 @@ export function MyCollections({ memberId }: { memberId: string }) {
   const toast = useToast()
   const mine = useAsync(() => api.myCollections(memberId), [memberId])
   const [busy, setBusy] = useState(false)
-  const items = (mine.data ?? []).filter((m) => m.collection && !m.collection.closed_at && (m.status === 'unpaid' || m.status === 'reported'))
+  const selfDeclined = (m: { status: string; exempt_reason: string | null }) => m.status === 'exempt' && m.exempt_reason === '不参加（本人の回答）'
+  const items = (mine.data ?? []).filter((m) => m.collection && !m.collection.closed_at
+    && (m.status === 'unpaid' || m.status === 'reported' || (m.collection.rsvp && selfDeclined(m))))
   if (items.length === 0) return null
-  const report = async (id: string, method: 'cash' | 'transfer') => {
+  const call = async (fn: string, args: Record<string, unknown>, msg: string) => {
     setBusy(true)
-    try { await rpc('report_collection_paid', { p_id: id, p_method: method }); toast('伝えました。会計担当が確認すると完了です'); mine.reload() }
-    catch (e) { toast((e as Error).message) } finally { setBusy(false) }
+    try { await rpc(fn, args); toast(msg); mine.reload() } catch (e) { toast((e as Error).message) } finally { setBusy(false) }
   }
   return (
     <>
@@ -348,17 +383,29 @@ export function MyCollections({ memberId }: { memberId: string }) {
       {items.map((m) => {
         const c = m.collection!
         const left = c.due ? daysUntil(c.due) : null
+        const declined = selfDeclined(m)
+        const ask = c.rsvp && m.status === 'unpaid' && m.attending == null
+        const label = declined ? '不参加と回答済み' : ask ? '出欠を教えてください' : m.status === 'reported' ? '会計担当の確認待ち' : '払ってください'
         return (
-          <section key={m.collection_id} className={`todo ${m.status === 'reported' ? 'calm' : left != null && left <= 2 ? 'warn' : ''}`} style={{ marginBottom: 10 }}>
-            <small>{m.status === 'reported' ? '会計担当の確認待ち' : '払ってください'}</small>
+          <section key={m.collection_id} className={`todo ${m.status === 'reported' || declined ? 'calm' : left != null && left <= 2 ? 'warn' : ''}`} style={{ marginBottom: 10 }}>
+            <small>{label}</small>
             <h4>{c.title}　{yen(m.amount)}</h4>
             <p>{c.due ? (left! < 0 ? `期限を${-left!}日過ぎています` : `期限 ${md(c.due)}（あと${left}日）`) : '期限なし'}{c.note ? `・${c.note}` : ''}</p>
-            {m.status === 'unpaid'
-              ? <div className="btns">
-                  <button className="b1" disabled={busy} onClick={() => report(m.collection_id, 'cash')}>現金で払った</button>
-                  <button className="b2" disabled={busy} onClick={() => report(m.collection_id, 'transfer')}>送金した</button>
-                </div>
-              : <p style={{ marginTop: 6 }}>{m.reported_method === 'transfer' ? '送金' : '現金'}で払ったと伝えました</p>}
+            {ask && (
+              <div className="btns">
+                <button className="b1" disabled={busy} onClick={() => call('respond_collection', { p_id: m.collection_id, p_attend: true }, '参加で回答しました')}>参加する</button>
+                <button className="b2" disabled={busy} onClick={() => call('respond_collection', { p_id: m.collection_id, p_attend: false }, '不参加で回答しました')}>参加しない</button>
+              </div>
+            )}
+            {!ask && m.status === 'unpaid' && (
+              <div className="btns">
+                <button className="b1" disabled={busy} onClick={() => call('report_collection_paid', { p_id: m.collection_id, p_method: 'cash' }, '伝えました。会計担当が確認すると完了です')}>現金で払った</button>
+                <button className="b2" disabled={busy} onClick={() => call('report_collection_paid', { p_id: m.collection_id, p_method: 'transfer' }, '伝えました。会計担当が確認すると完了です')}>送金した</button>
+                {c.rsvp && <button className="lnk" style={{ color: 'inherit' }} disabled={busy} onClick={() => call('respond_collection', { p_id: m.collection_id, p_attend: false }, '不参加に変えました')}>不参加に変える</button>}
+              </div>
+            )}
+            {m.status === 'reported' && <p style={{ marginTop: 6 }}>{m.reported_method === 'transfer' ? '送金' : '現金'}で払ったと伝えました</p>}
+            {declined && <div className="btns"><button className="b2" disabled={busy} onClick={() => call('respond_collection', { p_id: m.collection_id, p_attend: true }, '参加に変えました')}>やっぱり参加する</button></div>}
           </section>
         )
       })}

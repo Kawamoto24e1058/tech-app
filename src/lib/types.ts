@@ -64,13 +64,13 @@ export type CollectionMember = {
   id: string; collection_id: string; member_id: string | null; guest_name: string | null; category: string | null
   amount: number; status: CollectionStatus
   reported_method: 'cash' | 'transfer' | null; paid_method: 'cash' | 'transfer' | null
-  paid_at: string | null; exempt_reason: string | null
+  paid_at: string | null; exempt_reason: string | null; attending: boolean | null
   member?: { name: string; grade: string | null } | null
 }
 export type Pricing = { grades?: Record<string, number>; guest?: number }
 export type Collection = {
   id: string; title: string; amount: number; pricing: Pricing; due: string | null; note: string | null
-  into_cash: boolean; created_at: string; closed_at: string | null
+  into_cash: boolean; rsvp: boolean; created_at: string; closed_at: string | null
   collection_members: CollectionMember[]
   collection_spends?: { id: string; amount: number; note: string | null; created_at: string }[]
 }

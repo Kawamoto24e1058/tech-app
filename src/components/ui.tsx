@@ -172,3 +172,28 @@ export function ReasonAction({ label, confirmLabel, placeholder, extra, onSubmit
     </div>
   )
 }
+
+/** ホーム画面に追加していない人に、一度だけ追加の手順を出す */
+export function InstallHint() {
+  const KEY = 'install-hint-dismissed'
+  const standalone = typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches
+    || (navigator as Navigator & { standalone?: boolean }).standalone === true)
+  const [hidden, setHidden] = useState(() => {
+    try { return standalone || localStorage.getItem(KEY) === '1' } catch { return standalone }
+  })
+  if (hidden) return null
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
+  const android = /Android/.test(navigator.userAgent)
+  if (!ios && !android) return null
+  const close = () => { try { localStorage.setItem(KEY, '1') } catch { /* 保存できなくても閉じる */ } setHidden(true) }
+  return (
+    <section className="todo calm install" style={{ marginTop: 10 }}>
+      <div>
+        <small>おすすめ</small>
+        <h4 style={{ fontSize: 17 }}>ホーム画面に追加すると、アプリのように開けます</h4>
+        <p>{ios ? 'Safariの下の共有ボタン（□に↑）→「ホーム画面に追加」' : 'Chromeの右上の︙ →「アプリをインストール」または「ホーム画面に追加」'}</p>
+      </div>
+      <button className="lnk" style={{ padding: 0, flex: 'none' }} onClick={close}>閉じる</button>
+    </section>
+  )
+}

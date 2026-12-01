@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ErrorBox, Loading, Steps, TabBar, Todo, useToast } from '../components/ui'
+import { ErrorBox, InstallHint, Loading, Steps, TabBar, Todo, useToast } from '../components/ui'
 import { api, rpc } from '../lib/api'
 import { supabase } from '../lib/supabase'
 import { MyCollections } from './Collections'
@@ -45,6 +45,7 @@ export default function Home() {
         <MemberTodo reqs={reqs} loans={myLoans} me={me.id} nameOf={nameOf} loanAction={loanAction} quiet={me.canApprove} />
         <Link className="big" to="/apply">お金を申請する</Link>
         <MyCollections memberId={me.id} />
+        <InstallHint />
         <h3>進行中の申請</h3>
         {open.length === 0 && <p className="empty">進行中の申請はありません</p>}
         {open.slice(0, 3).map((r) => (
