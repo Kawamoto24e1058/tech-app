@@ -479,14 +479,27 @@ function SheetSync() {
   const me = useMe()
   const toast = useToast()
   const status = useAsync(() => api.sheetStatus(), [])
-  const [token, setToken] = useState('')
+  const [script, setScript] = useState('')
   const [confirm, setConfirm] = useState(false)
-  const copy = async (text: string, msg: string) => { (await copyText(text)) ? toast(msg) : toast('コピーできませんでした') }
-  const filled = () => sheetScript
-    .replace('__SUPABASE_URL__', import.meta.env.VITE_SUPABASE_URL ?? '')
-    .replace('__PUBLISHABLE_KEY__', import.meta.env.VITE_SUPABASE_ANON_KEY ?? '')
-  const issue = async () => {
-    try { setToken(await rpc<string>('issue_sheet_token')); setConfirm(false); status.reload() } catch (e) { toast((e as Error).message) }
+  const [busy, setBusy] = useState(false)
+  const copy = async (text: string) => {
+    if (await copyText(text)) { toast('コピーしました。Apps Script に貼ってください'); return true }
+    return false
+  }
+  // 部長が押すと鍵を発行し、接続先と鍵が入ったスクリプトを作ってコピーする
+  const makeScript = async () => {
+    setBusy(true)
+    try {
+      const token = await rpc<string>('issue_sheet_token')
+      const filled = sheetScript
+        .replace('__SUPABASE_URL__', import.meta.env.VITE_SUPABASE_URL ?? '')
+        .replace('__PUBLISHABLE_KEY__', import.meta.env.VITE_SUPABASE_ANON_KEY ?? '')
+        .replace('__SYNC_TOKEN__', token)
+      setScript(filled)
+      setConfirm(false)
+      status.reload()
+      if (!(await copy(filled))) toast('下の「コピーする」を押してください')
+    } catch (e) { toast((e as Error).message) } finally { setBusy(false) }
   }
   const s = status.data
   const when = (v: string | null | undefined) => (v ? new Date(v).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : null)
@@ -494,29 +507,24 @@ function SheetSync() {
     <section className="panel" style={{ marginTop: 20 }}>
       <h3 style={{ marginTop: 0 }}>スプレッドシート連携</h3>
       <p className="note" style={{ marginTop: 0 }}>「テック管理」の「部員計算」シートと、名前・状態・役職・部費を15分ごとに自動で同期します。電話番号などはアプリに送りません。</p>
-      <p className="note">{s?.last_sync_at ? `最後の同期：${when(s.last_sync_at)}（${s.last_result ?? ''}）` : s?.issued_at ? 'まだ同期されていません' : 'まだ設定されていません'}</p>
+      <p className="note">{s?.last_sync_at ? `✓ 最後の同期：${when(s.last_sync_at)}（${s.last_result ?? ''}）` : s?.issued_at ? 'まだ同期されていません（手順2・3へ）' : 'まだ設定されていません'}</p>
       <ol className="tl setup">
-        <li><span className="tl-dot">1</span><div className="tl-body"><b>スクリプトをコピーする</b>
-          <p className="note">接続先が入った状態でコピーされます。</p>
-          <button className="ghost" onClick={() => copy(filled(), 'コピーしました')}>スクリプトをコピー</button></div></li>
-        <li><span className="tl-dot">2</span><div className="tl-body"><b>シートに貼る</b>
-          <p className="note">「テック管理」を部のアカウントで開き、「拡張機能」→「Apps Script」。中身をすべて消して貼り付け、保存（💾）します。</p></div></li>
-        <li><span className="tl-dot">3</span><div className="tl-body"><b>同期の鍵を発行する（部長）</b>
-          {token ? (
-            <>
-              <div className="dup"><b>この鍵は今だけ表示されます。</b>次の手順で貼り終わるまで、この画面を閉じないでください。チャットなどには貼らないでください。</div>
-              <code className="token">{token}</code>
-              <button className="ghost" onClick={() => copy(token, '鍵をコピーしました')}>鍵をコピー</button>
-            </>
-          ) : me.isPresident ? (
-            s?.issued_at && !confirm
-              ? <button className="ghost" onClick={() => setConfirm(true)}>鍵を発行し直す（{when(s.issued_at)}に発行済み）</button>
-              : <button className="ghost" onClick={issue}>{s?.issued_at ? '発行し直す（前の鍵は使えなくなります）' : '鍵を発行する'}</button>
-          ) : <p className="note">部長が発行します。</p>}
+        <li><span className="tl-dot">1</span><div className="tl-body"><b>スクリプトをコピーする（部長）</b>
+          <p className="note">接続先と同期の鍵が入った状態でコピーされます。鍵を貼る作業はありません。</p>
+          {!me.isPresident ? <p className="note">部長のアカウントで開いてください。</p>
+            : script ? <button className="ghost" onClick={() => copy(script)}>もう一度コピーする</button>
+            : s?.issued_at && !confirm ? <button className="ghost" onClick={() => setConfirm(true)}>スクリプトをコピー（作り直す）</button>
+            : <>
+                {s?.issued_at && <p className="dup">作り直すと、前に貼ったスクリプトは使えなくなります。新しいものに貼り替えてください。</p>}
+                <button className="big" disabled={busy} onClick={makeScript}>{busy ? '用意しています…' : 'スクリプトをコピー'}</button>
+              </>}
         </div></li>
-        <li><span className="tl-dot">4</span><div className="tl-body"><b>シートで初期設定する</b>
-          <p className="note">シートを開き直すとメニューに「アプリ連携」が出ます。「初期設定」を押し、鍵を貼ります。初回はGoogleの許可画面が出るので「許可」を押してください。以後は自動で同期され、急ぐときは「今すぐ同期」を押します。</p></div></li>
+        <li><span className="tl-dot">2</span><div className="tl-body"><b>シートに貼る</b>
+          <p className="note">「テック管理」を部（tech）のアカウントで開き、「拡張機能」→「Apps Script」。最初からある文字をすべて消して貼り付け、保存（💾）します。チャットなどには貼らないでください。</p></div></li>
+        <li><span className="tl-dot">3</span><div className="tl-body"><b>初期設定を押す</b>
+          <p className="note">シートを開き直すと、メニューに「アプリ連携」が出ます。「初期設定」を押し、Googleの確認画面で「許可」を押せば完了です。以後は15分ごとに自動で同期されます。</p></div></li>
       </ol>
+      <p className="note">うまくいかないとき：「ファイル」→「変更履歴」で設置前に戻せます。</p>
     </section>
   )
 }

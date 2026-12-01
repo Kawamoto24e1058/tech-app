@@ -3,7 +3,8 @@
  *
  * 置き場所：アプリの「会計」→「設定」→「スプレッドシート連携」の「スクリプトをコピー」で、
  *   接続先が埋まったものをコピーし、スプレッドシートの「拡張機能」→「Apps Script」に貼る。
- * 使い方：シートを開き直すとメニュー「アプリ連携」が出る。最初に「初期設定」を1回だけ実行する。
+ * 使い方：シートを開き直すとメニュー「アプリ連携」が出る。最初に「初期設定」を1回だけ実行する
+ *   （部長がコピーしたスクリプトには鍵が入っているので、貼る作業はない）。
  *
  * 決まりごと
  *  - 名前はシートが正本（アプリでは変えない）
@@ -20,6 +21,8 @@ var CONFIG = {
   SUPABASE_URL: '__SUPABASE_URL__',
   // 公開してよいキー（ブラウザのアプリにも入っているもの）。秘密の鍵ではない
   PUBLISHABLE_KEY: '__PUBLISHABLE_KEY__',
+  // 同期の鍵。部長がアプリでコピーすると自動で入る（名簿と部費の同期にしか使えない）
+  SYNC_TOKEN: '__SYNC_TOKEN__',
   COL: { title: '役職', status: '状態', sid: '学籍番号', name: '名前' },
   STAMP_HEADER: '同期:更新日時',
   FEE_HEADER: '部費（アプリ）',
@@ -50,9 +53,11 @@ function onEdit(e) {
 
 function setup() {
   var ui = SpreadsheetApp.getUi();
-  var res = ui.prompt('同期の鍵', 'アプリの「会計」→「設定」→「スプレッドシート連携」で発行した鍵を貼ってください。', ui.ButtonSet.OK_CANCEL);
-  if (res.getSelectedButton() !== ui.Button.OK || !res.getResponseText().trim()) return;
-  PropertiesService.getScriptProperties().setProperty('SYNC_TOKEN', res.getResponseText().trim());
+  if (!token_()) {
+    var res = ui.prompt('同期の鍵', 'アプリの「会計」→「設定」→「スプレッドシート連携」で発行した鍵を貼ってください。', ui.ButtonSet.OK_CANCEL);
+    if (res.getSelectedButton() !== ui.Button.OK || !res.getResponseText().trim()) return;
+    PropertiesService.getScriptProperties().setProperty('SYNC_TOKEN', res.getResponseText().trim());
+  }
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'syncNow') ScriptApp.deleteTrigger(t);
   });
@@ -65,7 +70,7 @@ function syncNow() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return;
   try {
-    var token = PropertiesService.getScriptProperties().getProperty('SYNC_TOKEN');
+    var token = token_();
     if (!token) throw new Error('鍵が登録されていません。メニュー「アプリ連携」→「初期設定」を実行してください');
     var sh = SpreadsheetApp.getActive().getSheetByName(CONFIG.SHEET);
     if (!sh) throw new Error('シート「' + CONFIG.SHEET + '」が見つかりません');
@@ -134,6 +139,11 @@ function syncNow() {
   } finally {
     lock.releaseLock();
   }
+}
+
+function token_() {
+  if (CONFIG.SYNC_TOKEN && CONFIG.SYNC_TOKEN.indexOf('__') !== 0) return CONFIG.SYNC_TOKEN;
+  return PropertiesService.getScriptProperties().getProperty('SYNC_TOKEN');
 }
 
 /** 見出しの文字から列番号を探す。同期用の列がなければ右端に作る */

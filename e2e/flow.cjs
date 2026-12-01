@@ -220,8 +220,12 @@ const shot = (p, n) => p.screenshot({ path: `${OUT}/${n}.png` })
   log('部費の集金を作成（現役の全員・1000円）')
 
   // スプレッドシート同期（Apps Script と同じ呼び出し）
-  const P = await as(browser, 'pres'); await P.goto(BASE + '/kaikei/settings'); await P.getByRole('button', { name: '鍵を発行する' }).click()
-  const token = (await P.locator('code.token').textContent()).trim(); await shot(P, '20-sheet-settings')
+  const P = await as(browser, 'pres'); await P.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE })
+  await P.goto(BASE + '/kaikei/settings'); await P.getByRole('button', { name: 'スクリプトをコピー' }).click(); await P.getByText('コピーしました').waitFor()
+  const copied = await P.evaluate(() => navigator.clipboard.readText()); await shot(P, '20-sheet-settings')
+  const token = (copied.match(/SYNC_TOKEN: '([0-9a-f]{64})'/) ?? [])[1]
+  if (!token || copied.includes('__SUPABASE_URL__') || copied.includes('__PUBLISHABLE_KEY__')) throw new Error('スクリプトに接続先か鍵が入っていない')
+  log('部長が「スクリプトをコピー」→ 接続先と鍵が入ったスクリプト')
   const sync = (rows) => fetch(`${API}/rest/v1/rpc/sheet_sync`, { method: 'POST', headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ p_token: token, p_rows: rows, p_domain: 'ex.jp' }) }).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.message); return j })
   const s1 = await sync([{ student_id: '26E9001', name: '新入 太郎', status: '現役', titles: [], edited_at: new Date().toISOString() },
