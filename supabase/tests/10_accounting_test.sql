@@ -477,6 +477,11 @@ create temp table r3 as select public.sheet_sync((select t from tok), jsonb_buil
 reset role;
 select tst.ok((select status from public.members where student_id = '26E0001') = '現役', 'シートの方が新しければシートの状態を採用');
 set role anon;
+create temp table r4 as select public.sheet_sync((select t from tok), jsonb_build_array(
+  jsonb_build_object('student_id', '99E9999', 'name', '顧問 先生', 'status', '現役', 'titles', '["顧問"]'::jsonb, 'edited_at', now())), 'ex.jp') as r;
+reset role;
+select tst.ok((select (r->>'skipped')::int = 1 from r4) and not exists (select 1 from public.members where student_id = '99E9999'), '顧問・副顧問の行は部員として入れない');
+set role anon;
 select tst.err($$select count(*) from public.members$$, '%permission denied%', '鍵があってもテーブルは直接読めない');
 reset role;
 
