@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
-import { ErrorBox, Loading, ReasonAction, useToast } from '../components/ui'
+import { ActionMenu, ErrorBox, Loading, ReasonAction, useToast } from '../components/ui'
 import { api, rpc } from '../lib/api'
 import { daysAgo, daysUntil, given, md, settlementOf, STATUS_LABEL, toNum, todayISO, yen } from '../lib/format'
 import { downloadCsv, toCsv } from '../lib/csv'
@@ -155,11 +155,11 @@ export function Funds() {
   return (
     <>
       {all.length === 0 && <p className="empty" style={{ marginTop: 16 }}>資金がまだ登録されていません。下の「資金を追加」から登録してください。</p>}
+      <h3>資金の残高</h3>
       <div className="cardgrid">{active.map(card)}</div>
       {inactive.length > 0 && <details><summary>使わなくなった資金（{inactive.length}）</summary>{inactive.map(card)}</details>}
-      {me.canApprove && (
-        <details style={{ marginTop: 12 }}>
-          <summary>入金を記録する</summary>
+      <ActionMenu title="操作" items={[
+        { key: 'income', icon: 'yen', tone: 'main', title: '入金を記録する', desc: '援助金が振り込まれた・部費を集めたなど、お金が入ったとき', hidden: !me.canApprove, body: (<>
           <label className="fld"><span>資金</span><select value={fund} onChange={(e) => setFund(e.target.value)}>
             <option value="">選んでください</option>{active.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
           <label className="fld"><span>金額（円）</span><input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
@@ -167,58 +167,8 @@ export function Funds() {
           <label className="consent"><input type="checkbox" checked={cash} onChange={(e) => setCash(e.target.checked)} /><span>現金として金庫に入れた（照合の対象にする）</span></label>
           <button className="big" disabled={!fund || !(toNum(amount) > 0)} onClick={() =>
             run('record_income', { p_fund_id: fund, p_amount: toNum(amount), p_note: note, p_into_cash: cash }, '入金を記録しました', () => { setAmount(''); setNote('') })}>記録する</button>
-        </details>
-      )}
-      {me.canApprove && (
-        <details>
-          <summary>調整を記録する（ほかの方法で直せない誤り）</summary>
-          <p className="note">入金の打ち間違いは、下の「台帳を見る」から入金を取り消してください。承認や現金渡しの誤りは、その申請の画面から取り消せます。それ以外（精算の誤り、端数、紛失など）をここで直します。</p>
-          <label className="fld"><span>資金</span><select value={adj.fund} onChange={(e) => setAdj({ ...adj, fund: e.target.value })}>
-            <option value="">選んでください</option>{active.map((f) => <option key={f.id} value={f.id}>{f.name}（使える {yen(f.available)}）</option>)}</select></label>
-          <div className="seg" style={{ marginTop: 12 }}>
-            <button className={adj.dir === 'minus' ? 'on' : ''} onClick={() => setAdj({ ...adj, dir: 'minus' })}>減らす</button>
-            <button className={adj.dir === 'plus' ? 'on' : ''} onClick={() => setAdj({ ...adj, dir: 'plus' })}>増やす</button>
-          </div>
-          <label className="fld"><span>金額（円）</span><input inputMode="numeric" value={adj.amount} onChange={(e) => setAdj({ ...adj, amount: e.target.value })} /></label>
-          <label className="fld"><span>理由（記録に残ります）</span><input value={adj.reason} onChange={(e) => setAdj({ ...adj, reason: e.target.value })} placeholder="例：11月の精算で使った額を100円多く記録した" /></label>
-          <label className="consent"><input type="checkbox" checked={adj.cash} onChange={(e) => setAdj({ ...adj, cash: e.target.checked })} /><span>金庫の現金も{adj.dir === 'plus' ? '増えた' : '減った'}（照合の対象にする）</span></label>
-          <button className="big" disabled={!adj.fund || !(toNum(adj.amount) > 0) || !adj.reason.trim()} onClick={() =>
-            run('record_adjustment', { p_fund_id: adj.fund, p_direction: adj.dir, p_amount: toNum(adj.amount), p_reason: adj.reason, p_cash: adj.cash }, '調整を記録しました',
-              () => setAdj({ ...adj, amount: '', reason: '' }))}>調整を記録する</button>
-        </details>
-      )}
-      {me.canApprove && (
-        <details>
-          <summary>年度の繰越</summary>
-          <p className="note">先に新しい年度の資金を「資金を追加」で作ってから、残りを移します。援助金の余りは学校への返納が必要な場合があるので、繰り越す前に確認してください。</p>
-          <label className="fld"><span>繰り越す元</span><select value={co.from} onChange={(e) => {
-            const f = all.find((x) => x.id === e.target.value)
-            setCo({ ...co, from: e.target.value, amount: f ? String(Math.max(0, f.available)) : '' })
-          }}><option value="">選んでください</option>{active.map((f) => <option key={f.id} value={f.id}>{f.name}（使える {yen(f.available)}）</option>)}</select></label>
-          <label className="fld"><span>繰り越す先</span><select value={co.to} onChange={(e) => setCo({ ...co, to: e.target.value })}>
-            <option value="">選んでください</option>{active.filter((f) => f.id !== co.from).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
-          <label className="fld"><span>金額（円）</span><input inputMode="numeric" value={co.amount} onChange={(e) => setCo({ ...co, amount: e.target.value })} /></label>
-          {fromFund && fromFund.reserved > 0 && <p className="err">繰り越す元に、まだ精算していない予約が {yen(fromFund.reserved)} あります。精算が済んでから残りを繰り越すと確実です。</p>}
-          <label className="fld"><span>メモ</span><input value={co.note} onChange={(e) => setCo({ ...co, note: e.target.value })} placeholder="例：2026年度の繰越" /></label>
-          <label className="consent"><input type="checkbox" checked={co.close} onChange={(e) => setCo({ ...co, close: e.target.checked })} /><span>繰り越したあと、元の資金を使わなくする（承認の候補に出なくなる）</span></label>
-          <button className="big" disabled={!co.from || !co.to || !(toNum(co.amount) > 0)} onClick={() =>
-            run('carry_over', { p_from: co.from, p_to: co.to, p_amount: toNum(co.amount), p_note: co.note, p_close_from: co.close }, '繰り越しました',
-              () => setCo({ from: '', to: '', amount: '', note: '', close: true }))}>繰り越す</button>
-        </details>
-      )}
-      {me.canApprove && (
-        <details>
-          <summary>資金を追加</summary>
-          <label className="fld"><span>名前</span><input value={nf.name} onChange={(e) => setNf({ ...nf, name: e.target.value })} placeholder="例：援助金 2026年度 前期" /></label>
-          <label className="fld"><span>種類</span><select value={nf.kind} onChange={(e) => setNf({ ...nf, kind: e.target.value as 'subsidy' | 'club_fee' })}><option value="subsidy">援助金</option><option value="club_fee">部費</option></select></label>
-          <label className="fld"><span>年度</span><input inputMode="numeric" value={nf.year} onChange={(e) => setNf({ ...nf, year: e.target.value })} /></label>
-          <button className="big" disabled={!nf.name.trim()} onClick={async () => {
-            try { await api.addFund({ name: nf.name.trim(), kind: nf.kind, fiscal_year: toNum(nf.year) }); toast('追加しました'); setNf({ ...nf, name: '' }); reload() } catch (e) { toast((e as Error).message) }
-          }}>追加する</button>
-        </details>
-      )}
-      <details>
-        <summary>台帳を見る</summary>
+        </>) },
+        { key: 'ledger', icon: 'list', title: '台帳を見る・入金を取り消す', desc: '入金・支出のすべての記録。打ち間違えた入金はここで取り消します', body: (<>
         {me.canApprove && <label className="consent" style={{ marginTop: 4 }}><input type="checkbox" checked={revCash} onChange={(e) => setRevCash(e.target.checked)} /><span>入金を取り消すとき、金庫の現金からも差し引く</span></label>}
         {(ledger.data ?? []).slice(0, 60).map((l) => (
           <div key={l.id} style={{ borderBottom: '1px solid var(--line)', padding: '6px 0' }}>
@@ -234,7 +184,47 @@ export function Funds() {
             {l.kind === 'income' && reversed.has(l.id) && <small className="mute">取り消し済み</small>}
           </div>
         ))}
-      </details>
+        </>) },
+        { key: 'carry', icon: 'move', title: '年度の繰越', desc: '前の年度の残りを新しい年度の資金に移す（年1回）', hidden: !me.canApprove, body: (<>
+          <p className="note">先に新しい年度の資金を「資金を追加」で作ってから、残りを移します。援助金の余りは学校への返納が必要な場合があるので、繰り越す前に確認してください。</p>
+          <label className="fld"><span>繰り越す元</span><select value={co.from} onChange={(e) => {
+            const f = all.find((x) => x.id === e.target.value)
+            setCo({ ...co, from: e.target.value, amount: f ? String(Math.max(0, f.available)) : '' })
+          }}><option value="">選んでください</option>{active.map((f) => <option key={f.id} value={f.id}>{f.name}（使える {yen(f.available)}）</option>)}</select></label>
+          <label className="fld"><span>繰り越す先</span><select value={co.to} onChange={(e) => setCo({ ...co, to: e.target.value })}>
+            <option value="">選んでください</option>{active.filter((f) => f.id !== co.from).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
+          <label className="fld"><span>金額（円）</span><input inputMode="numeric" value={co.amount} onChange={(e) => setCo({ ...co, amount: e.target.value })} /></label>
+          {fromFund && fromFund.reserved > 0 && <p className="err">繰り越す元に、まだ精算していない予約が {yen(fromFund.reserved)} あります。精算が済んでから残りを繰り越すと確実です。</p>}
+          <label className="fld"><span>メモ</span><input value={co.note} onChange={(e) => setCo({ ...co, note: e.target.value })} placeholder="例：2026年度の繰越" /></label>
+          <label className="consent"><input type="checkbox" checked={co.close} onChange={(e) => setCo({ ...co, close: e.target.checked })} /><span>繰り越したあと、元の資金を使わなくする（承認の候補に出なくなる）</span></label>
+          <button className="big" disabled={!co.from || !co.to || !(toNum(co.amount) > 0)} onClick={() =>
+            run('carry_over', { p_from: co.from, p_to: co.to, p_amount: toNum(co.amount), p_note: co.note, p_close_from: co.close }, '繰り越しました',
+              () => setCo({ from: '', to: '', amount: '', note: '', close: true }))}>繰り越す</button>
+        </>) },
+        { key: 'fund', icon: 'plus', title: '資金を追加', desc: '新しい年度や、新しい種類のお金の入れ物を作る', hidden: !me.canApprove, body: (<>
+          <label className="fld"><span>名前</span><input value={nf.name} onChange={(e) => setNf({ ...nf, name: e.target.value })} placeholder="例：援助金 2026年度 前期" /></label>
+          <label className="fld"><span>種類</span><select value={nf.kind} onChange={(e) => setNf({ ...nf, kind: e.target.value as 'subsidy' | 'club_fee' })}><option value="subsidy">援助金</option><option value="club_fee">部費</option></select></label>
+          <label className="fld"><span>年度</span><input inputMode="numeric" value={nf.year} onChange={(e) => setNf({ ...nf, year: e.target.value })} /></label>
+          <button className="big" disabled={!nf.name.trim()} onClick={async () => {
+            try { await api.addFund({ name: nf.name.trim(), kind: nf.kind, fiscal_year: toNum(nf.year) }); toast('追加しました'); setNf({ ...nf, name: '' }); reload() } catch (e) { toast((e as Error).message) }
+          }}>追加する</button>
+        </>) },
+        { key: 'adjust', icon: 'tune', tone: 'quiet', title: '調整を記録する', desc: 'ほかの方法で直せない誤り（端数・紛失など）だけに使います', hidden: !me.canApprove, body: (<>
+          <p className="note">入金の打ち間違いは、下の「台帳を見る」から入金を取り消してください。承認や現金渡しの誤りは、その申請の画面から取り消せます。それ以外（精算の誤り、端数、紛失など）をここで直します。</p>
+          <label className="fld"><span>資金</span><select value={adj.fund} onChange={(e) => setAdj({ ...adj, fund: e.target.value })}>
+            <option value="">選んでください</option>{active.map((f) => <option key={f.id} value={f.id}>{f.name}（使える {yen(f.available)}）</option>)}</select></label>
+          <div className="seg" style={{ marginTop: 12 }}>
+            <button className={adj.dir === 'minus' ? 'on' : ''} onClick={() => setAdj({ ...adj, dir: 'minus' })}>減らす</button>
+            <button className={adj.dir === 'plus' ? 'on' : ''} onClick={() => setAdj({ ...adj, dir: 'plus' })}>増やす</button>
+          </div>
+          <label className="fld"><span>金額（円）</span><input inputMode="numeric" value={adj.amount} onChange={(e) => setAdj({ ...adj, amount: e.target.value })} /></label>
+          <label className="fld"><span>理由（記録に残ります）</span><input value={adj.reason} onChange={(e) => setAdj({ ...adj, reason: e.target.value })} placeholder="例：11月の精算で使った額を100円多く記録した" /></label>
+          <label className="consent"><input type="checkbox" checked={adj.cash} onChange={(e) => setAdj({ ...adj, cash: e.target.checked })} /><span>金庫の現金も{adj.dir === 'plus' ? '増えた' : '減った'}（照合の対象にする）</span></label>
+          <button className="big" disabled={!adj.fund || !(toNum(adj.amount) > 0) || !adj.reason.trim()} onClick={() =>
+            run('record_adjustment', { p_fund_id: adj.fund, p_direction: adj.dir, p_amount: toNum(adj.amount), p_reason: adj.reason, p_cash: adj.cash }, '調整を記録しました',
+              () => setAdj({ ...adj, amount: '', reason: '' }))}>調整を記録する</button>
+        </>) },
+      ]} />
     </>
   )
 }
@@ -359,46 +349,45 @@ export function Members() {
   return (
     <>
       {!me.isPresident && <p className="note">名簿とロールの変更は部長だけができます。</p>}
-      {me.isPresident && (
-        <details style={{ marginTop: 8 }}>
-          <summary>部員を追加</summary>
-          <label className="fld"><span>名前</span><input value={nm.name} onChange={(e) => setNm({ ...nm, name: e.target.value })} /></label>
-          <label className="fld"><span>Googleアカウントのメール</span><input type="email" value={nm.email} onChange={(e) => setNm({ ...nm, email: e.target.value })} /></label>
-          <label className="fld"><span>学年（任意）</span><input value={nm.grade} onChange={(e) => setNm({ ...nm, grade: e.target.value })} /></label>
-          <button className="big" disabled={!nm.name.trim() || !/@/.test(nm.email)} onClick={() =>
-            save(() => api.addMember({ name: nm.name.trim(), email: nm.email, grade: nm.grade.trim() || null, roles: [] }).then(() => setNm({ name: '', email: '', grade: '' })), '追加しました')}>追加する</button>
-        </details>
-      )}
       {me.isPresident && (() => {
-        const parsed = parseMemberLines(bulk, list.data.map((m) => m.email))
+        const parsed = parseMemberLines(bulk, list.data!.map((m) => m.email))
         return (
-          <details>
-            <summary>まとめて追加</summary>
-            <p className="note">大学に出す名簿（Excel）から、部員の行をそのままコピーして貼れます。<b>学籍番号から大学のメール（学籍番号@andrew.ac.jp）と回生を自動で作ります</b>。電話番号・フリガナは読み飛ばし、保存しません。<br />大学以外のGoogleアカウントでログインする人は「名前, メール, 学年」の形で1行ずつ書いてください。</p>
-            <label className="fld"><span>名簿</span>
-              <textarea rows={6} value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder={'1\t部長\t山田 葵\tヤマダ アオイ\t25J0001\t090-…\n田中 陽菜 25J0002\n佐藤 健, sato@gmail.com, 2回生'} /></label>
-            {bulk.trim() && (
-              <div className="note">
-                <b>{parsed.ok.length}人</b>を追加します。
-                {parsed.duplicates.length > 0 && <>登録済み・重複の {parsed.duplicates.length}件は飛ばします。</>}
-                {parsed.errors.map((e) => <div key={e.line} className="err">{e.line}行目：{e.reason}（{e.text}）</div>)}
-              </div>
-            )}
-            {parsed.ok.length > 0 && (
-              <div className="preview">
-                <table>
-                  <thead><tr><th>名前</th><th>メール</th><th>学年</th></tr></thead>
-                  <tbody>{parsed.ok.map((m) => <tr key={m.email}><td>{m.name}</td><td>{m.email}</td><td>{m.grade ?? '—'}</td></tr>)}</tbody>
-                </table>
-              </div>
-            )}
-            <button className="big" disabled={parsed.ok.length === 0 || parsed.errors.length > 0} onClick={() =>
-              save(() => api.addMembers(parsed.ok).then(() => setBulk('')), `${parsed.ok.length}人を追加しました`)}>
-              {parsed.errors.length > 0 ? 'エラーの行を直してください' : `${parsed.ok.length}人を追加する`}</button>
-          </details>
+          <ActionMenu items={[
+            { key: 'bulk', icon: 'members', tone: 'main', title: 'まとめて追加', desc: '大学に出す名簿（Excel）の行をそのまま貼ると、メールと回生を自動で作ります', body: (<>
+              <p className="note">電話番号・フリガナは読み飛ばし、保存しません。大学以外のGoogleアカウントでログインする人は「名前, メール, 学年」の形で書いてください。</p>
+              <label className="fld"><span>名簿</span>
+                <textarea rows={6} value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder={'1\t部長\t山田 葵\tヤマダ アオイ\t25J0001\t090-…\n田中 陽菜 25J0002\n佐藤 健, sato@gmail.com, 2回生'} /></label>
+              {bulk.trim() && (
+                <div className="note">
+                  <b>{parsed.ok.length}人</b>を追加します。
+                  {parsed.duplicates.length > 0 && <>登録済み・重複の {parsed.duplicates.length}件は飛ばします。</>}
+                  {parsed.errors.map((e) => <div key={e.line} className="err">{e.line}行目：{e.reason}（{e.text}）</div>)}
+                </div>
+              )}
+              {parsed.ok.length > 0 && (
+                <div className="preview">
+                  <table>
+                    <thead><tr><th>名前</th><th>メール</th><th>学年</th></tr></thead>
+                    <tbody>{parsed.ok.map((m) => <tr key={m.email}><td>{m.name}</td><td>{m.email}</td><td>{m.grade ?? '—'}</td></tr>)}</tbody>
+                  </table>
+                </div>
+              )}
+              <button className="big" disabled={parsed.ok.length === 0 || parsed.errors.length > 0} onClick={() =>
+                save(() => api.addMembers(parsed.ok).then(() => setBulk('')), `${parsed.ok.length}人を追加しました`)}>
+                {parsed.errors.length > 0 ? 'エラーの行を直してください' : `${parsed.ok.length}人を追加する`}</button>
+            </>) },
+            { key: 'one', icon: 'plus', title: '1人だけ追加', desc: '名前とGoogleアカウントのメールを入れて追加', body: (<>
+              <label className="fld"><span>名前</span><input value={nm.name} onChange={(e) => setNm({ ...nm, name: e.target.value })} /></label>
+              <label className="fld"><span>Googleアカウントのメール</span><input type="email" value={nm.email} onChange={(e) => setNm({ ...nm, email: e.target.value })} placeholder="例：25j0001@andrew.ac.jp" /></label>
+              <label className="fld"><span>学年（任意）</span><input value={nm.grade} onChange={(e) => setNm({ ...nm, grade: e.target.value })} placeholder="例：1回生" /></label>
+              <button className="big" disabled={!nm.name.trim() || !/@/.test(nm.email)} onClick={() =>
+                save(() => api.addMember({ name: nm.name.trim(), email: nm.email, grade: nm.grade.trim() || null, roles: [] }).then(() => setNm({ name: '', email: '', grade: '' })), '追加しました')}>追加する</button>
+            </>) },
+          ]} />
         )
       })()}
-      <div className="seg" style={{ marginTop: 16 }}>
+      <h3>部員の一覧</h3>
+      <div className="seg">
         {(['現役', '引退', '退部'] as const).map((s) => (
           <button key={s} className={tab === s ? 'on' : ''} onClick={() => setTab(s)}>{MEMBER_STATUS[s]} {list.data!.filter((m) => m.status === s).length}</button>
         ))}

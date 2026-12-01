@@ -39,6 +39,12 @@ export const icons = {
   plus: <path d="M12 5v14M5 12h14" />,
   yen: <path d="M6 4l6 8 6-8M12 12v8M8 13h8M8 16.5h8" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  list: <><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1" /><circle cx="4.5" cy="12" r="1" /><circle cx="4.5" cy="18" r="1" /></>,
+  move: <><path d="M4 12h14M14 7l5 5-5 5" /></>,
+  tune: <><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></>,
+  out: <><path d="M12 20V9M7.5 13.5 12 9l4.5 4.5" /><path d="M5 5h14" /></>,
+  lock: <><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
+  user: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6" /></>,
   qr: <><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2" /></>,
   settings: <><circle cx="12" cy="12" r="3" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" /></>,
 }
@@ -324,6 +330,55 @@ export function InstallHint() {
         <p>{ios ? 'Safariの下の共有ボタン（□に↑）→「ホーム画面に追加」' : 'Chromeの右上の︙ →「アプリをインストール」または「ホーム画面に追加」'}</p>
       </div>
       <button className="lnk" style={{ padding: 0, flex: 'none' }} onClick={close}>閉じる</button>
+    </section>
+  )
+}
+
+/** 入力のまとまり：番号・見出し・ひとこと説明つきのカード */
+export function FormCard({ n, title, hint, children, aside }: { n?: number | string; title: string; hint?: ReactNode; children: ReactNode; aside?: ReactNode }) {
+  return (
+    <section className="fcard">
+      <header className="fcard-h">
+        {n != null && <span className="fcard-n">{n}</span>}
+        <div className="fcard-t"><b>{title}</b>{hint && <small>{hint}</small>}</div>
+        {aside}
+      </header>
+      <div className="fcard-b">{children}</div>
+    </section>
+  )
+}
+
+/** 画面の中の区切り：「あなたの支払い」「幹部の管理」など */
+export function ZoneHead({ icon, title, sub }: { icon: IconName; title: string; sub?: string }) {
+  return (
+    <div className="zone">
+      <span className="zone-ic"><Icon name={icon} size={18} /></span>
+      <div><b>{title}</b>{sub && <small>{sub}</small>}</div>
+    </div>
+  )
+}
+
+export type ActionItem = { key: string; icon: IconName; title: string; desc: string; body: ReactNode; tone?: 'main' | 'quiet'; hidden?: boolean }
+/** 操作メニュー：アイコン・名前・説明を並べ、押したものだけその場で開く */
+export function ActionMenu({ title, items, defaultOpen }: { title?: string; items: ActionItem[]; defaultOpen?: string }) {
+  const [open, setOpen] = useState<string | null>(defaultOpen ?? null)
+  const shown = items.filter((i) => !i.hidden)
+  if (shown.length === 0) return null
+  return (
+    <section className="amenu">
+      {title && <h3>{title}</h3>}
+      <div className="amenu-list">
+        {shown.map((i) => (
+          <div key={i.key} className={`am-item ${open === i.key ? 'open' : ''} ${i.tone ?? ''}`}>
+            <button className="am-head" aria-expanded={open === i.key} onClick={() => setOpen(open === i.key ? null : i.key)}>
+              <span className="am-ic"><Icon name={i.icon} size={20} /></span>
+              <span className="am-t"><b>{i.title}</b><small>{i.desc}</small></span>
+              <span className="am-chev" aria-hidden="true">›</span>
+            </button>
+            {open === i.key && <div className="am-body">{i.body}</div>}
+          </div>
+        ))}
+      </div>
     </section>
   )
 }

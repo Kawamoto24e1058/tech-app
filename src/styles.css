@@ -430,3 +430,59 @@ code.token{display:block;word-break:break-all;background:var(--soft);border-radi
 .pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px;margin:6px 0 10px}
 .pickrow{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:14px}
 .pickrow small{color:var(--mute);margin-left:2px}
+
+/* ===== 整理用の部品：入力カード・区切り・操作メニュー・合計バー ===== */
+.fcard{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px 16px 14px;margin:12px 0;box-shadow:var(--shadow)}
+.fcard-h{display:flex;align-items:flex-start;gap:12px;margin-bottom:6px}
+.fcard-n{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--pri);color:#fff;font-weight:700;font-size:14px;font-family:var(--round)}
+.fcard-t{flex:1;display:flex;flex-direction:column;gap:2px}
+.fcard-t b{font-size:16.5px;font-family:var(--round)}
+.fcard-t small{color:var(--mute);font-size:13px;line-height:1.5}
+.fcard-b>.fld:first-child{margin-top:8px}
+.fcard-b .fld{margin-top:10px}
+.fcard-b .two{gap:10px}
+.fcard .fsub{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+.fcard .fsub>b{display:block;font-size:14px;margin-bottom:2px}
+.fcard .fsub>small{display:block;color:var(--mute);font-size:12.5px;margin-bottom:4px}
+.opt{display:flex;align-items:flex-start;gap:12px;padding:12px 2px;border-top:1px solid var(--line);cursor:pointer}
+.opt:first-child{border-top:0}
+.opt input{width:20px;height:20px;margin-top:2px;flex:none;accent-color:var(--pri)}
+.opt span b{display:block;font-size:15px}
+.opt span small{color:var(--mute);font-size:13px}
+.toggle-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:12px 14px;margin-top:12px;border:1px dashed var(--line);border-radius:14px;background:var(--bg);font:inherit;color:var(--ink);cursor:pointer;text-align:left}
+.toggle-row small{display:block;color:var(--mute);font-size:12.5px}
+.toggle-row em{font-style:normal;color:var(--pri);font-weight:700;font-size:13px;white-space:nowrap}
+
+.zone{display:flex;align-items:center;gap:10px;margin:28px 0 10px;padding-top:18px;border-top:1px solid var(--line)}
+.zone:first-child{margin-top:8px;padding-top:0;border-top:0}
+.zone-ic{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:var(--soft);color:var(--pri);flex:none}
+.zone b{display:block;font-size:16px;font-family:var(--round)}
+.zone small{display:block;color:var(--mute);font-size:12.5px}
+
+.amenu{margin:16px 0}
+.amenu h3{margin:0 0 8px}
+.amenu-list{background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:var(--shadow)}
+.am-item+.am-item{border-top:1px solid var(--line)}
+.am-head{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;background:none;border:0;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.am-ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--soft);color:var(--pri);flex:none}
+.am-item.main .am-ic{background:var(--pri);color:#fff}
+.am-item.quiet .am-ic{background:var(--bg);color:var(--mute)}
+.am-t{flex:1;display:flex;flex-direction:column;gap:1px}
+.am-t b{font-size:15.5px}
+.am-t small{color:var(--mute);font-size:12.5px;line-height:1.45}
+.am-chev{font-size:22px;color:var(--mute);transition:transform .15s}
+.am-item.open .am-chev{transform:rotate(90deg)}
+.am-item.open .am-head{background:var(--soft)}
+.am-body{padding:4px 16px 16px;background:var(--soft)}
+.am-body .fld input,.am-body .fld select{background:var(--card)}
+.am-body .big{margin-top:14px}
+
+.sumbar{position:sticky;bottom:calc(72px + env(safe-area-inset-bottom));z-index:5;display:flex;align-items:center;gap:12px;margin:16px -4px 0;padding:12px 12px 12px 16px;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 30px -14px rgba(0,0,0,.35)}
+.sumbar div{flex:1;display:flex;flex-direction:column}
+.sumbar small{color:var(--mute);font-size:12px}
+.sumbar b{font-size:18px;font-family:var(--round)}
+.sumbar .b1{min-height:46px;padding:0 18px;border-radius:999px;background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;border:0;font-weight:700;white-space:nowrap}
+.sumbar .b1:disabled{background:var(--line);color:var(--mute)}
+@media (min-width:900px){.sumbar{bottom:16px}}
+.fcard .fsub{text-align:left;color:var(--ink)}
+.fcard .fsub .crow{padding-left:0}

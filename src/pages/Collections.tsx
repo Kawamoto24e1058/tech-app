@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ErrorBox, FEATURES, Header, Loading, PageHead, TabBar, useToast } from '../components/ui'
+import { ActionMenu, ErrorBox, FEATURES, FormCard, Header, Loading, PageHead, TabBar, ZoneHead, useToast } from '../components/ui'
 import { api, rpc } from '../lib/api'
 import { downloadCsv, toCsv } from '../lib/csv'
 import { daysUntil, md, toNum, todayISO, yen } from '../lib/format'
@@ -103,9 +103,8 @@ function ClubFeeCreator({ onDone }: { onDone: (id: string) => void }) {
     } catch (e) { toast((e as Error).message) } finally { setBusy(false) }
   }
   return (
-    <details className="feebox" style={{ marginTop: 12 }}>
-      <summary>部費の集金を作る（年1回）</summary>
-      <p className="note">現役の部員全員が対象になります（OB・退部の人は対象外）。受け取ったお金は自動で部費の残高に入ります。あとから入部した人も自動で対象に加わります。</p>
+    <>
+      <p className="note" style={{ marginTop: 8 }}>現役の部員全員が対象になります（OB・退部の人は対象外）。受け取ったお金は自動で部費の残高に入ります。あとから入部した人も自動で対象に加わります。</p>
       {funds.data && clubFunds.length === 0 && <p className="err">部費の資金がありません。先に「残高・入金」で部費の資金を作ってください。</p>}
       {clubFunds.length > 1 && (
         <label className="fld"><span>入金先</span><select value={fid} onChange={(e) => setFund(e.target.value)}>
@@ -117,7 +116,7 @@ function ClubFeeCreator({ onDone }: { onDone: (id: string) => void }) {
       </div>
       <button className="big" disabled={busy || !fid || !(toNum(amount) > 0)} onClick={create}>
         {clubFunds.length === 1 ? `「${clubFunds[0].name}」の部費を集める` : '部費の集金を作る'}</button>
-    </details>
+    </>
   )
 }
 
@@ -134,6 +133,7 @@ export function CollectionsTab() {
   const [guests, setGuests] = useState<GuestInput[]>([])
   const [overrides, setOverrides] = useState<Record<string, number>>({})
   const [busy, setBusy] = useState(false)
+  const [custom, setCustom] = useState(false)
   if (list.error) return <ErrorBox message={list.error} onRetry={list.reload} />
   if (!list.data) return <Loading />
   const base = toNum(f.amount)
@@ -165,61 +165,83 @@ export function CollectionsTab() {
       </Link>
     )
   }
+  const createForm = (
+    <>
+      <FormCard n={1} title="何の集金？" hint="部員の画面にもこの名前で表示されます">
+        <label className="fld"><span>名前</span><input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="例：12月の打ち上げ" /></label>
+        <div className="two">
+          <label className="fld"><span>期限（任意）</span><input type="date" value={f.due} min={todayISO()} onChange={(e) => setF({ ...f, due: e.target.value })} /></label>
+          <label className="fld"><span>メモ（任意）</span><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="例：当日会場で集めます" /></label>
+        </div>
+      </FormCard>
+      <FormCard n={2} title="誰から集める？" hint="部員はチェックで選びます。アプリを使わないOB・ゲストは名前で足します">
+        {members.data ? <MemberPicker members={members.data} selected={sel} onChange={setSel} /> : <Loading />}
+        <div className="fsub"><b>OB・ゲスト（任意）</b><small>名前を1行に1人ずつ書いて「追加」</small>
+          <GuestAdder onAdd={(g) => setGuests([...guests, ...g])} /></div>
+      </FormCard>
+      <FormCard n={3} title="いくら？" hint="まず全員に同じ金額を入れます。人によって変える場合は下で設定します">
+        <label className="fld"><span>基本の金額（円）</span><input inputMode="numeric" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="3000" /></label>
+        <button type="button" className="toggle-row" aria-expanded={custom} onClick={() => setCustom(!custom)}>
+          <span>人によって金額を変える<small>学年ごと・OBやゲスト・一人ずつ</small></span><em>{custom ? '閉じる' : '設定する ›'}</em>
+        </button>
+        {custom && (
+          <>
+            {gradeList.length > 0 && (
+              <div className="fsub"><b>学年ごとの金額</b><small>空欄は基本の金額になります</small>
+                <div className="grades">
+                  {gradeList.map((g) => (
+                    <label key={g} className="fld" style={{ margin: 0 }}><span>{g}（{chosen.filter((m) => m.grade === g).length}人）</span>
+                      <input inputMode="numeric" value={grades[g] ?? ''} placeholder={base ? String(base) : ''} onChange={(e) => setGrades({ ...grades, [g]: e.target.value })} /></label>
+                  ))}
+                </div>
+                {chosen.some((m) => !m.grade) && <p className="note">学年が未登録の人は基本の金額になります。</p>}
+              </div>
+            )}
+            <div className="fsub"><b>OB・ゲストの金額</b>
+              <label className="fld" style={{ marginTop: 4 }}><span>OB・ゲストの金額（空欄は基本の金額）</span>
+                <input inputMode="numeric" value={guestPrice} placeholder={base ? String(base) : ''} onChange={(e) => setGuestPrice(e.target.value)} /></label>
+            </div>
+            {entries.length > 0 && (
+              <div className="fsub"><b>一人ずつの金額</b><small>ここで変えた人は「個別」になります</small>
+                <div className="cgrid">
+                  {entries.map((e) => (
+                    <div key={e.key} className="crow">
+                      <div><b>{e.label}</b><small>{e.category ?? '区分なし'}{e.key in overrides ? '・個別' : ''}</small></div>
+                      <div className="cbtns">
+                        <input className="amt-in" inputMode="numeric" value={String(e.amount)} aria-label={`${e.label}の金額`}
+                          onChange={(ev) => setOverrides({ ...overrides, [e.key]: toNum(ev.target.value) })} />
+                        {e.guest_name && <button className="lnk" onClick={() => { const i = Number(e.key.slice(2)); setGuests(guests.filter((_, k) => k !== i)); setOverrides({}) }}>外す</button>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </FormCard>
+      <FormCard n={4} title="集め方" hint="必要なものだけチェックしてください">
+        <label className="opt"><input type="checkbox" checked={f.rsvp} onChange={(e) => setF({ ...f, rsvp: e.target.checked })} />
+          <span><b>先に出欠を取る</b><small>部員がアプリで「参加する／しない」を答え、不参加の人は自動で対象外になります</small></span></label>
+        <label className="opt"><input type="checkbox" checked={f.cash} onChange={(e) => setF({ ...f, cash: e.target.checked })} />
+          <span><b>現金を金庫の記録に入れる</b><small>現金で受け取った分が、月1回の金庫の照合の対象になります</small></span></label>
+      </FormCard>
+      <div className="sumbar">
+        <div><small>{entries.length ? `${entries.length}人が対象` : '対象の人を選んでください'}</small><b>合計 {yen(total)}</b></div>
+        <button className="b1" disabled={busy || !f.title.trim() || entries.length === 0} onClick={create}
+          aria-label={entries.length ? `${entries.length}人・合計 ${yen(total)} の集金を作る` : '集金を作る'}>集金を作る</button>
+      </div>
+    </>
+  )
   return (
     <>
-      {me.canApprove && !open.some((c) => c.club_fee) && <ClubFeeCreator onDone={(id) => nav(`/collect/${id}`)} />}
       {me.isOfficer && (
-        <details style={{ marginTop: 12 }} open={list.data.length === 0}>
-          <summary>新しい集金を作る</summary>
-          <h3>1. 基本</h3>
-          <label className="fld"><span>名前</span><input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="例：12月の打ち上げ" /></label>
-          <div className="two">
-            <label className="fld"><span>基本の金額（円）</span><input inputMode="numeric" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="3000" /></label>
-            <label className="fld"><span>期限（任意）</span><input type="date" value={f.due} min={todayISO()} onChange={(e) => setF({ ...f, due: e.target.value })} /></label>
-          </div>
-          <label className="fld"><span>メモ（任意・部員にも見えます）</span><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="例：当日会場で集めます" /></label>
-          <h3>2. 部員を選ぶ</h3>
-          {members.data ? <MemberPicker members={members.data} selected={sel} onChange={setSel} /> : <Loading />}
-          {gradeList.length > 0 && (
-            <>
-              <h3>3. 学年ごとの金額（空欄は基本の金額）</h3>
-              <div className="grades">
-                {gradeList.map((g) => (
-                  <label key={g} className="fld" style={{ margin: 0 }}><span>{g}（{chosen.filter((m) => m.grade === g).length}人）</span>
-                    <input inputMode="numeric" value={grades[g] ?? ''} placeholder={base ? String(base) : ''} onChange={(e) => setGrades({ ...grades, [g]: e.target.value })} /></label>
-                ))}
-              </div>
-              {chosen.some((m) => !m.grade) && <p className="note">学年が未登録の人は基本の金額になります（名簿で学年を入れると区分できます）。</p>}
-            </>
-          )}
-          <h3>{gradeList.length ? '4' : '3'}. OB・ゲスト（アプリを使わない人）</h3>
-          <label className="fld" style={{ marginTop: 0 }}><span>OB・ゲストの金額（空欄は基本の金額）</span>
-            <input inputMode="numeric" value={guestPrice} placeholder={base ? String(base) : ''} onChange={(e) => setGuestPrice(e.target.value)} /></label>
-          <GuestAdder onAdd={(g) => setGuests([...guests, ...g])} />
-          {entries.length > 0 && (
-            <>
-              <h3>{gradeList.length ? '5' : '4'}. 一人ずつの金額（ここで個別に変えられます）</h3>
-              <div className="cgrid">
-                {entries.map((e) => (
-                  <div key={e.key} className="crow">
-                    <div><b>{e.label}</b><small>{e.category ?? '区分なし'}{e.key in overrides ? '・個別' : ''}</small></div>
-                    <div className="cbtns">
-                      <input className="amt-in" inputMode="numeric" value={String(e.amount)} aria-label={`${e.label}の金額`}
-                        onChange={(ev) => setOverrides({ ...overrides, [e.key]: toNum(ev.target.value) })} />
-                      {e.guest_name && <button className="lnk" onClick={() => { const i = Number(e.key.slice(2)); setGuests(guests.filter((_, k) => k !== i)); setOverrides({}) }}>外す</button>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-          <label className="consent"><input type="checkbox" checked={f.rsvp} onChange={(e) => setF({ ...f, rsvp: e.target.checked })} /><span>先に出欠を取る（部員がアプリで「参加する／しない」を答え、不参加の人は自動で対象外になる）</span></label>
-          <label className="consent"><input type="checkbox" checked={f.cash} onChange={(e) => setF({ ...f, cash: e.target.checked })} /><span>現金で受け取った分を金庫の出納に記録する（月次照合の対象にする）</span></label>
-          <button className="big" disabled={busy || !f.title.trim() || entries.length === 0} onClick={create}>
-            {entries.length ? `${entries.length}人・合計 ${yen(total)} の集金を作る` : '対象の人を選んでください'}</button>
-        </details>
+        <ActionMenu defaultOpen={list.data.length === 0 ? 'new' : undefined} items={[
+          { key: 'new', icon: 'plus', tone: 'main', title: '新しい集金を作る', desc: '打ち上げ・合宿など。人ごとの金額や出欠も設定できます', body: createForm },
+          { key: 'fee', icon: 'yen', title: '部費の集金を作る（年1回）', desc: '現役の全員から。受け取ると部費の残高に入ります', body: <ClubFeeCreator onDone={(id) => nav(`/collect/${id}`)} />, hidden: !me.canApprove || open.some((c) => c.club_fee) },
+        ]} />
       )}
-      <h3>集金中</h3>
+      <h3>集金中（{open.length}）</h3>
       {open.length === 0 && <p className="empty">集金中のものはありません</p>}
       <div className="cardgrid">{open.map(card)}</div>
       {closed.length > 0 && <details><summary>締めた集金（{closed.length}）</summary><div className="cardgrid">{closed.map(card)}</div></details>}
@@ -342,29 +364,33 @@ export function CollectionDetail() {
             <p style={{ margin: 0 }}>出欠：参加 {members_.filter((m) => m.attending === true).length}人・不参加 {members_.filter((m) => m.attending === false).length}人・未回答 {noAnswer.length}人</p>
           </div>
         )}
-        {!closed && (
-          <div className="two" style={{ marginTop: 8 }}>
-            <button className="ghost" style={{ marginTop: 0 }} disabled={unpaid.length === 0} onClick={() => copy(paymentNotice(c.title, c.due, unpaid.map((m) => ({ name: nameOf(m), amount: m.amount }))))}>
-              支払いの催促文</button>
-            {c.rsvp && <button className="ghost" style={{ marginTop: 0 }} disabled={noAnswer.length === 0} onClick={() => copy(rsvpNotice(c.title, c.due, noAnswer.map(nameOf)))}>出欠の催促文</button>}
+        <FormCard title="受け取りの記録" hint={closed ? '締めた集金です。変更するときは下の「締めを解除する」' : 'お金を受け取ったら、その人の「受け取った」を押します'}>
+          <div className="seg" style={{ marginTop: 8 }}>
+            <button className={filter === 'todo' ? 'on' : ''} onClick={() => setFilter('todo')}>まだ（{c.collection_members.filter((m) => m.status === 'unpaid' || m.status === 'reported').length}）</button>
+            <button className={filter === 'paid' ? 'on' : ''} onClick={() => setFilter('paid')}>受け取り済み（{s.paid}）</button>
+            <button className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>全員（{c.collection_members.length}）</button>
           </div>
+          {c.collection_members.length > 8 && <label className="fld"><span>名前で探す</span><input value={q} onChange={(e) => setQ(e.target.value)} /></label>}
+          <div className="cgrid">{rows.map(row)}</div>
+          {rows.length === 0 && <p className="empty" style={{ marginTop: 12 }}>{filter === 'todo' ? '全員から受け取りました' : '該当する人がいません'}</p>}
+        </FormCard>
+        {(c.collection_spends ?? []).length > 0 && (
+          <FormCard title="集めたお金からの支払い" hint={`合計 ${yen(spent)}`}>
+            {(c.collection_spends ?? []).map((x) => <div className="lr" key={x.id}><span>{md(x.created_at)}</span><span>{x.note ?? '支払い'}</span><b>−{yen(x.amount)}</b></div>)}
+          </FormCard>
         )}
-        {!closed && <p className="note" style={{ marginTop: 4 }}>まだの人の名前入りの文をコピーします。LINEやDiscordに貼って使ってください。</p>}
-        {copied && <textarea className="copied" readOnly rows={6} value={copied} onFocus={(e) => e.target.select()} />}
-
-        <div className="seg" style={{ marginTop: 16 }}>
-          <button className={filter === 'todo' ? 'on' : ''} onClick={() => setFilter('todo')}>まだ（{c.collection_members.filter((m) => m.status === 'unpaid' || m.status === 'reported').length}）</button>
-          <button className={filter === 'paid' ? 'on' : ''} onClick={() => setFilter('paid')}>受け取り済み（{s.paid}）</button>
-          <button className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>全員（{c.collection_members.length}）</button>
-        </div>
-        {c.collection_members.length > 8 && <label className="fld"><span>名前で探す</span><input value={q} onChange={(e) => setQ(e.target.value)} /></label>}
-        <div className="cgrid">{rows.map(row)}</div>
-        {rows.length === 0 && <p className="empty" style={{ marginTop: 12 }}>{filter === 'todo' ? '全員から受け取りました' : '該当する人がいません'}</p>}
-
-        {!closed && (
-          <>
-            <details style={{ marginTop: 16 }}>
-              <summary>集めたお金から支払う（お店への支払いなど）</summary>
+        <ActionMenu title="そのほかの操作" items={[
+          { key: 'notice', icon: 'file', title: '催促文をコピー', desc: 'まだの人の名前入りの文。LINEやDiscordに貼ります', hidden: closed, body: (
+            <>
+              <div className="two" style={{ marginTop: 8 }}>
+                <button className="ghost" style={{ marginTop: 0 }} disabled={unpaid.length === 0} onClick={() => copy(paymentNotice(c.title, c.due, unpaid.map((m) => ({ name: nameOf(m), amount: m.amount }))))}>支払いの催促文</button>
+                {c.rsvp && <button className="ghost" style={{ marginTop: 0 }} disabled={noAnswer.length === 0} onClick={() => copy(rsvpNotice(c.title, c.due, noAnswer.map(nameOf)))}>出欠の催促文</button>}
+              </div>
+              {copied && <textarea className="copied" readOnly rows={6} value={copied} onFocus={(e) => e.target.select()} />}
+            </>
+          ) },
+          { key: 'spend', icon: 'out', title: '集めたお金から支払う', desc: 'お店への支払いなど。手元の残りから引きます', hidden: closed, body: (
+            <>
               <div className="two">
                 <label className="fld"><span>金額（円）</span><input inputMode="numeric" value={spend.amount} onChange={(e) => setSpend({ ...spend, amount: e.target.value })} /></label>
                 <label className="fld"><span>内容</span><input value={spend.note} onChange={(e) => setSpend({ ...spend, note: e.target.value })} placeholder="例：お店への支払い" /></label>
@@ -372,31 +398,25 @@ export function CollectionDetail() {
               <button className="big" disabled={!(toNum(spend.amount) > 0)} onClick={async () => {
                 if (await run('record_collection_spend', { p_id: c.id, p_amount: toNum(spend.amount), p_note: spend.note }, '支払いを記録しました')) setSpend({ amount: '', note: '' })
               }}>支払いを記録する</button>
-            </details>
-            <details>
-              <summary>部員を追加</summary>
+            </>
+          ) },
+          { key: 'member', icon: 'plus', title: '部員を追加', desc: 'あとから参加することになった部員', hidden: closed, body: (
+            <>
               {members.data && <MemberPicker members={members.data} selected={add} onChange={setAdd} exclude={c.collection_members.map((m) => m.member_id ?? '')} />}
               <button className="big" disabled={add.length === 0} onClick={async () => {
                 const ms = (members.data ?? []).filter((m) => add.includes(m.id))
                 if (await addEntries(ms.map((m) => ({ member_id: m.id, amount: memberAmount(c.pricing ?? {}, c.amount, m.grade), category: m.grade })), `${ms.length}人を追加しました`)) setAdd([])
               }}>{add.length}人を追加する（金額は条件どおり）</button>
-            </details>
-            <details>
-              <summary>OB・ゲストを追加</summary>
-              <GuestAdder onAdd={(gs) => addEntries(gs.map((g) => ({ guest_name: g.name, category: g.category, amount: guestAmount(c.pricing ?? {}, c.amount, g.amount) })), `${gs.length}人を追加しました`)} />
-            </details>
-          </>
-        )}
-        {(c.collection_spends ?? []).length > 0 && (
-          <>
-            <h3>支払いの記録</h3>
-            {(c.collection_spends ?? []).map((x) => <div className="lr" key={x.id}><span>{md(x.created_at)}</span><span>{x.note ?? '支払い'}</span><b>−{yen(x.amount)}</b></div>)}
-          </>
-        )}
-        <div className="two" style={{ marginTop: 16 }}>
-          <button className="ghost" onClick={exportCsv}>CSVで書き出す</button>
-          <button className="ghost" onClick={() => run('close_collection', { p_id: c.id, p_close: !closed }, closed ? '締めを解除しました' : '締めました')}>{closed ? '締めを解除する' : '締める'}</button>
-        </div>
+            </>
+          ) },
+          { key: 'guest', icon: 'user', title: 'OB・ゲストを追加', desc: 'アプリを使わない人を名前で追加', hidden: closed, body: (
+            <GuestAdder onAdd={(gs) => addEntries(gs.map((g) => ({ guest_name: g.name, category: g.category, amount: guestAmount(c.pricing ?? {}, c.amount, g.amount) })), `${gs.length}人を追加しました`)} />
+          ) },
+          { key: 'csv', icon: 'export', tone: 'quiet', title: 'CSVで書き出す', desc: '一覧をExcelやスプレッドシートで開けます', body: <button className="big" onClick={exportCsv}>書き出す</button> },
+          { key: 'close', icon: 'lock', tone: 'quiet', title: closed ? '締めを解除する' : '締める', desc: closed ? 'もう一度受け取りを記録できるようにします' : '集め終わったら。一覧から「締めた集金」に移ります', body: (
+            <button className="big" onClick={() => run('close_collection', { p_id: c.id, p_close: !closed }, closed ? '締めを解除しました' : '締めました')}>{closed ? '締めを解除する' : '締める'}</button>
+          ) },
+        ]} />
       </div>
     </>
   )
@@ -460,8 +480,9 @@ export function CollectPage() {
     <>
       <div className="scr top">
         <PageHead f={FEATURES.collect} sub={me.isOfficer ? '参加費などの集金を作り、誰が払ったかを記録します' : '払う必要のある参加費などが表示されます'} />
+        <ZoneHead icon="user" title="あなたの支払い" sub="払う必要のある参加費・部費" />
         <MyCollections memberId={me.id} heading={false} empty={<p className="empty">いま払うものはありません</p>} />
-        {me.isOfficer && <><h3 style={{ marginTop: 28 }}>集金の管理（幹部）</h3><CollectionsTab /></>}
+        {me.isOfficer && <><ZoneHead icon="collect" title="集金の管理（幹部）" sub="集金を作る・受け取りを記録する" /><CollectionsTab /></>}
         {history.length > 0 && (
           <details style={{ marginTop: 16 }}>
             <summary>自分の支払いの履歴（{history.length}）</summary>
