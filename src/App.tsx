@@ -12,6 +12,7 @@ import Apply from './pages/Apply'
 import RequestDetail from './pages/RequestDetail'
 import Requests from './pages/History'
 import Loans, { LoanNew } from './pages/Loans'
+import { IncomeNew } from './pages/Income'
 // 会計担当・幹部だけが使う画面は、開いたときに読み込む
 const Admin = lazy(() => import('./pages/Admin'))
 const Review = lazy(() => import('./pages/Review'))
@@ -81,6 +82,7 @@ export default function App() {
             <Route path="/collect" element={<CollectPage />} />
             <Route path="/loans" element={<Loans />} />
             <Route path="/loans/new" element={<LoanNew />} />
+            <Route path="/income/new" element={<IncomeNew />} />
             <Route path="/admin" element={<Admin />} />
             <Route path="/admin/review/:id" element={<Review />} />
             <Route path="/admin/hand/:id" element={<Handover />} />

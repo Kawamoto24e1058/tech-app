@@ -149,7 +149,9 @@ export default function Apply() {
   if (step === 1) {
     body = <><p className="q">いつのお金ですか？</p>
       {option('これから買う', () => { set({ type: 'advance' }); go(2) }, '先にお金を受け取る', 'cart')}
-      {option('もう買った', () => { set({ type: 'reimburse' }); go(2) }, '立て替えた分を返してもらう', 'receipt')}</>
+      {option('もう買った', () => { set({ type: 'reimburse' }); go(2) }, '立て替えた分を返してもらう', 'receipt')}
+      <p className="note" style={{ margin: '18px 0 8px' }}>使うのではなく、受け取ったとき</p>
+      {option('お金をもらった', () => nav('/income/new'), '寄付・謝礼・協賛などを報告する', 'yen', 'green')}</>
   }
   if (step === 2) {
     body = <><p className="q">何のために使いますか？</p>

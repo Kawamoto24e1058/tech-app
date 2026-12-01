@@ -49,8 +49,17 @@ export type Loan = {
   id: string; lender_id: string | null; borrower_id: string | null; counterparty: string | null; amount: number
   note: string | null; status: LoanStatus; created_at: string
 }
+export type MemberStatus = '現役' | '引退' | '退部'
 export type MemberRow = {
   id: string; email: string; name: string; grade: string | null; roles: Role[]; active: boolean; user_id: string | null
+  student_id: string | null; status: MemberStatus; titles: string[]; updated_at: string
+}
+export type IncomeKind = '寄付' | '謝礼' | '協賛' | 'その他'
+export type IncomeReport = {
+  id: string; kind: IncomeKind; payer: string; amount: number; received_on: string; purpose: string | null
+  method: 'cash' | 'transfer'; reporter_id: string; status: 'reported' | 'accepted' | 'rejected'
+  fund_id: string | null; decided_at: string | null; reason: string | null; created_at: string
+  reporter?: { name: string } | null
 }
 export type LedgerKind = 'income' | 'reserve' | 'release' | 'spend' | 'income_reversal' | 'adjust_plus' | 'adjust_minus' | 'transfer_in' | 'transfer_out'
 export type LedgerRow = {
@@ -71,6 +80,7 @@ export type Pricing = { grades?: Record<string, number>; guest?: number }
 export type Collection = {
   id: string; title: string; amount: number; pricing: Pricing; due: string | null; note: string | null
   into_cash: boolean; rsvp: boolean; created_at: string; closed_at: string | null
+  fund_id: string | null; club_fee: boolean
   collection_members: CollectionMember[]
   collection_spends?: { id: string; amount: number; note: string | null; created_at: string }[]
 }

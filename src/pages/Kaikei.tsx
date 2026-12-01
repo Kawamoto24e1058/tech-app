@@ -6,11 +6,14 @@ import { yen } from '../lib/format'
 import { useAsync, useMe } from '../lib/hooks'
 import type { Req } from '../lib/types'
 import { Cash, ExportData, Funds, Members, Queue, Recon, Settings } from './Admin'
+import { IncomeQueue } from './Income'
 
 /** 会計のトップ：機能ごとのカードを並べる */
 export function KaikeiHub() {
   const me = useMe()
   const reqs = useAsync(() => api.requestsByStatus(['pending', 'approved', 'handed', 'received', 'receipt_submitted']), [])
+  const incomes = useAsync(() => api.incomeReports(), [])
+  const incomePending = (incomes.data ?? []).filter((r) => r.status === 'reported').length
   const funds = useAsync(() => api.balances(), [])
   const book = useAsync(() => api.cashBook(), [])
   const members = useAsync(() => api.members(), [])
@@ -20,7 +23,7 @@ export function KaikeiHub() {
   const todo = count(['approved', 'receipt_submitted'])
   const available = (funds.data ?? []).filter((f) => f.active).reduce((t, f) => t + f.available, 0)
   const cards: { f: Feature; value?: string; note?: string; alert?: boolean }[] = [
-    { f: FEATURES.approvals, value: reqs.data ? `${pending}件` : undefined, note: reqs.data ? (todo ? `現金渡し・精算 ${todo}件` : '承認待ちの件数') : undefined, alert: pending > 0 },
+    { f: FEATURES.approvals, value: reqs.data ? `${pending}件` : undefined, note: reqs.data ? [todo ? `現金渡し・精算 ${todo}件` : '', incomePending ? `寄付・謝礼 ${incomePending}件` : ''].filter(Boolean).join('・') || '承認待ちの件数' : undefined, alert: pending > 0 || incomePending > 0 },
     { f: FEATURES.funds, value: funds.data ? yen(available) : undefined, note: '使える残高の合計' },
     { f: FEATURES.recon, value: book.data !== undefined ? yen(book.data) : undefined, note: '帳簿上の金庫残高' },
     { f: FEATURES.members, value: members.data ? `${members.data.filter((m) => m.active).length}人` : undefined, note: me.isPresident ? '追加・ロールの変更' : '見るだけ' },
@@ -65,14 +68,15 @@ function KaikeiPage({ f, sub, children }: { f: Feature; sub?: string; children: 
 
 export function ApprovalsPage() {
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'cash' ? 'cash' : 'queue'
+  const tab = params.get('tab') === 'cash' ? 'cash' : params.get('tab') === 'income' ? 'income' : 'queue'
   return (
     <KaikeiPage f={FEATURES.approvals}>
       <div className="seg">
         <button className={tab === 'queue' ? 'on' : ''} onClick={() => setParams({}, { replace: true })}>承認待ち</button>
         <button className={tab === 'cash' ? 'on' : ''} onClick={() => setParams({ tab: 'cash' }, { replace: true })}>現金渡し・精算</button>
+        <button className={tab === 'income' ? 'on' : ''} onClick={() => setParams({ tab: 'income' }, { replace: true })}>寄付・謝礼</button>
       </div>
-      {tab === 'queue' ? <Queue /> : <Cash />}
+      {tab === 'queue' ? <Queue /> : tab === 'cash' ? <Cash /> : <IncomeQueue />}
     </KaikeiPage>
   )
 }

@@ -6,7 +6,9 @@ import { daysAgo, daysUntil, given, md, settlementOf, STATUS_LABEL, toNum, today
 import { downloadCsv, toCsv } from '../lib/csv'
 import { parseMemberLines } from '../lib/members'
 import { useAsync, useMe } from '../lib/hooks'
-import type { FundBalance, LedgerKind, Req, Role } from '../lib/types'
+import sheetScript from '../../sheets/sync.gs?raw'
+import { copyText } from '../lib/notice'
+import type { FundBalance, LedgerKind, MemberStatus, Req, Role } from '../lib/types'
 
 
 /** 旧URL（/admin?tab=...）を新しいページへ案内する */
@@ -273,7 +275,7 @@ export function ExportData() {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const stamp = todayISO()
-  const exportCsv = async (kind: 'requests' | 'ledger' | 'cash' | 'loans') => {
+  const exportCsv = async (kind: 'requests' | 'ledger' | 'cash' | 'loans' | 'income') => {
     setBusy(true)
     try {
       if (kind === 'requests') {
@@ -308,6 +310,13 @@ export function ExportData() {
           rows.map((l) => [l.created_at.slice(0, 10), n(l.lender_id, l.counterparty), n(l.borrower_id, l.counterparty), l.amount, l.note,
             ({ proposed: '確認待ち', approved: '未精算', denied: '取り消し', repay_claimed: '返済確認待ち', settled: '精算済み' } as const)[l.status]])))
       }
+      if (kind === 'income') {
+        const [rows, funds] = await Promise.all([api.incomeReports(), api.funds()])
+        const fname = (id: string | null) => funds.find((f) => f.id === id)?.name ?? ''
+        downloadCsv(`tech-kaikei_income_${stamp}.csv`, toCsv(['受け取った日', '種類', 'くれた人・団体', '金額', '受け取り方', '何のお金か', '報告した部員', '状態', '入金先', '差し戻しの理由'],
+          rows.map((r) => [r.received_on, r.kind, r.payer, r.amount, r.method === 'cash' ? '現金' : '口座振込', r.purpose, r.reporter?.name ?? '',
+            ({ reported: '確認待ち', accepted: '入金済み', rejected: '差し戻し' } as const)[r.status], fname(r.fund_id), r.reason])))
+      }
       toast('書き出しました')
     } catch (e) {
       toast((e as Error).message)
@@ -317,12 +326,13 @@ export function ExportData() {
   }
   return (
     <>
-      <p className="note">Excelやスプレッドシートで開けます。学校への報告や、月に1回の控えの保存に使ってください。ファイル名は tech-kaikei_（requests＝申請一覧／ledger＝資金の台帳／cash＝金庫の出納／loans＝貸し借り）_日付.csv です。</p>
+      <p className="note">Excelやスプレッドシートで開けます。学校への報告や、月に1回の控えの保存に使ってください。ファイル名は tech-kaikei_（requests＝申請一覧／ledger＝資金の台帳／cash＝金庫の出納／loans＝貸し借り／income＝寄付・謝礼）_日付.csv です。</p>
       <div className="tiles">
         <button className="tile" disabled={busy} onClick={() => exportCsv('requests')}><b>申請一覧</b><span>全員の申請と精算の結果</span></button>
         <button className="tile" disabled={busy} onClick={() => exportCsv('ledger')}><b>資金の台帳</b><span>入金・予約・支出のすべての記録</span></button>
         <button className="tile" disabled={busy} onClick={() => exportCsv('cash')}><b>金庫の出納</b><span>金庫の現金の出入りと残高</span></button>
         <button className="tile" disabled={busy} onClick={() => exportCsv('loans')}><b>個人間の貸し借り</b><span>部員同士の記録</span></button>
+        <button className="tile" disabled={busy} onClick={() => exportCsv('income')}><b>寄付・謝礼</b><span>受け取りの報告と入金先</span></button>
       </div>
     </>
   )
@@ -330,12 +340,15 @@ export function ExportData() {
 
 const ROLE_LABEL: Record<Role, string> = { officer: '幹部', treasurer: '会計担当', president: '部長' }
 
+const MEMBER_STATUS: Record<MemberStatus, string> = { 現役: '現役', 引退: 'OB（引退）', 退部: '退部' }
+
 export function Members() {
   const me = useMe()
   const toast = useToast()
   const list = useAsync(() => api.members(), [])
   const [nm, setNm] = useState({ name: '', email: '', grade: '' })
-  const [edit, setEdit] = useState<{ id: string; name: string; grade: string } | null>(null)
+  const [edit, setEdit] = useState<{ id: string; name: string; grade: string; student_id: string; titles: string } | null>(null)
+  const [tab, setTab] = useState<MemberStatus>('現役')
   const [bulk, setBulk] = useState('')
   const [mq, setMq] = useState('')
   if (list.error) return <ErrorBox message={list.error} onRetry={list.reload} />
@@ -385,29 +398,42 @@ export function Members() {
           </details>
         )
       })()}
-      <h3>部員 {list.data.filter((m) => m.active).length}人</h3>
-      {list.data.length > 8 && <label className="fld" style={{ marginTop: 0 }}><span>名前・メールで探す</span>
+      <div className="seg" style={{ marginTop: 16 }}>
+        {(['現役', '引退', '退部'] as const).map((s) => (
+          <button key={s} className={tab === s ? 'on' : ''} onClick={() => setTab(s)}>{MEMBER_STATUS[s]} {list.data!.filter((m) => m.status === s).length}</button>
+        ))}
+      </div>
+      {list.data.length > 8 && <label className="fld" style={{ marginTop: 0 }}><span>名前・メール・学籍番号で探す</span>
         <input value={mq} onChange={(e) => setMq(e.target.value)} placeholder="例：山田、25j" /></label>}
-      {list.data.filter((m) => { const k = mq.replace(/\s/g, '').toLowerCase(); return !k || (m.name + m.email).replace(/\s/g, '').toLowerCase().includes(k) }).map((m) => (
-        <div className="mrow" key={m.id} style={m.active ? undefined : { opacity: 0.5 }}>
+      {list.data.filter((m) => m.status === tab || mq.trim()).filter((m) => { const k = mq.replace(/\s/g, '').toLowerCase(); return !k || (m.name + m.email + (m.student_id ?? '')).replace(/\s/g, '').toLowerCase().includes(k) }).map((m) => (
+        <div className="mrow" key={m.id} style={m.status === '退部' ? { opacity: 0.55 } : undefined}>
           {edit?.id === m.id ? (
             <div style={{ gridColumn: '1/-1' }}>
               <label className="fld" style={{ marginTop: 0 }}><span>名前</span><input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
-              <label className="fld"><span>学年（任意）</span><input value={edit.grade} onChange={(e) => setEdit({ ...edit, grade: e.target.value })} /></label>
+              <div className="two">
+                <label className="fld"><span>学年（任意）</span><input value={edit.grade} onChange={(e) => setEdit({ ...edit, grade: e.target.value })} placeholder="例：2回生" /></label>
+                <label className="fld"><span>学籍番号</span><input value={edit.student_id} onChange={(e) => setEdit({ ...edit, student_id: e.target.value })} placeholder="例：25J1151" /></label>
+              </div>
+              <label className="fld"><span>役職（「、」で区切る）</span><input value={edit.titles} onChange={(e) => setEdit({ ...edit, titles: e.target.value })} placeholder="例：副部長、渉外" /></label>
               <div className="two" style={{ marginTop: 8 }}>
                 <button className="ghost" onClick={() => setEdit(null)}>やめる</button>
                 <button className="ghost" disabled={!edit.name.trim()} onClick={() =>
-                  save(() => api.updateMember(m.id, { name: edit.name.trim(), grade: edit.grade.trim() || null }).then(() => setEdit(null)), '保存しました')}>保存する</button>
+                  save(() => api.updateMember(m.id, { name: edit.name.trim(), grade: edit.grade.trim() || null, student_id: edit.student_id.trim().toUpperCase() || null, titles: edit.titles.split(/[、,，\s]+/).map((t) => t.trim()).filter(Boolean) }).then(() => setEdit(null)), '保存しました')}>保存する</button>
               </div>
             </div>
           ) : (
-            <span><b>{m.name}</b>{m.grade ? `（${m.grade}）` : ''}{!m.user_id && <small>　未ログイン</small>}
-              {me.isPresident && <button className="lnk" style={{ display: 'inline', padding: '0 0 0 8px' }} onClick={() => setEdit({ id: m.id, name: m.name, grade: m.grade ?? '' })}>名前を直す</button>}</span>
+            <span><b>{m.name}</b>{m.grade ? `（${m.status === '引退' ? 'OB・' : ''}${m.grade}）` : m.status === '引退' ? '（OB）' : ''}
+              {m.titles.map((t) => <em key={t} className="title-chip">{t}</em>)}
+              {!m.user_id && <small>　未ログイン</small>}
+              {me.isPresident && <button className="lnk" style={{ display: 'inline', padding: '0 0 0 8px' }} onClick={() => setEdit({ id: m.id, name: m.name, grade: m.grade ?? '', student_id: m.student_id ?? '', titles: m.titles.join('、') })}>編集</button>}</span>
           )}
           {me.isPresident && m.id !== me.id
-            ? <button className="lnk" style={{ padding: 0 }} onClick={() => save(() => api.updateMember(m.id, { active: !m.active }), m.active ? '無効にしました' : '有効にしました')}>{m.active ? '無効にする' : '有効にする'}</button>
+            ? <select className="status-sel" aria-label={`${m.name}の状態`} value={m.status}
+                onChange={(e) => save(() => api.updateMember(m.id, { status: e.target.value as MemberStatus }), `${MEMBER_STATUS[e.target.value as MemberStatus]}にしました`)}>
+                {(['現役', '引退', '退部'] as const).map((s) => <option key={s} value={s}>{MEMBER_STATUS[s]}</option>)}
+              </select>
             : <span />}
-          <small style={{ gridColumn: '1/-1' }}>{m.email}</small>
+          <small style={{ gridColumn: '1/-1' }}>{m.email}{m.student_id && !m.email.toLowerCase().startsWith(m.student_id.toLowerCase()) ? `・${m.student_id}` : ''}</small>
           <div className="roles">
             {(Object.keys(ROLE_LABEL) as Role[]).map((role) => (
               <label key={role}>
@@ -443,6 +469,54 @@ export function Settings() {
         </div>
       )}
       {!me.canApprove && <p className="note">設定の変更は会計担当と部長だけができます。</p>}
+      <SheetSync />
     </>
+  )
+}
+
+/** スプレッドシート「部員計算」との同期の設定 */
+function SheetSync() {
+  const me = useMe()
+  const toast = useToast()
+  const status = useAsync(() => api.sheetStatus(), [])
+  const [token, setToken] = useState('')
+  const [confirm, setConfirm] = useState(false)
+  const copy = async (text: string, msg: string) => { (await copyText(text)) ? toast(msg) : toast('コピーできませんでした') }
+  const filled = () => sheetScript
+    .replace('__SUPABASE_URL__', import.meta.env.VITE_SUPABASE_URL ?? '')
+    .replace('__PUBLISHABLE_KEY__', import.meta.env.VITE_SUPABASE_ANON_KEY ?? '')
+  const issue = async () => {
+    try { setToken(await rpc<string>('issue_sheet_token')); setConfirm(false); status.reload() } catch (e) { toast((e as Error).message) }
+  }
+  const s = status.data
+  const when = (v: string | null | undefined) => (v ? new Date(v).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : null)
+  return (
+    <section className="panel" style={{ marginTop: 20 }}>
+      <h3 style={{ marginTop: 0 }}>スプレッドシート連携</h3>
+      <p className="note" style={{ marginTop: 0 }}>「テック管理」の「部員計算」シートと、名前・状態・役職・部費を15分ごとに自動で同期します。電話番号などはアプリに送りません。</p>
+      <p className="note">{s?.last_sync_at ? `最後の同期：${when(s.last_sync_at)}（${s.last_result ?? ''}）` : s?.issued_at ? 'まだ同期されていません' : 'まだ設定されていません'}</p>
+      <ol className="tl setup">
+        <li><span className="tl-dot">1</span><div className="tl-body"><b>スクリプトをコピーする</b>
+          <p className="note">接続先が入った状態でコピーされます。</p>
+          <button className="ghost" onClick={() => copy(filled(), 'コピーしました')}>スクリプトをコピー</button></div></li>
+        <li><span className="tl-dot">2</span><div className="tl-body"><b>シートに貼る</b>
+          <p className="note">「テック管理」を部のアカウントで開き、「拡張機能」→「Apps Script」。中身をすべて消して貼り付け、保存（💾）します。</p></div></li>
+        <li><span className="tl-dot">3</span><div className="tl-body"><b>同期の鍵を発行する（部長）</b>
+          {token ? (
+            <>
+              <div className="dup"><b>この鍵は今だけ表示されます。</b>次の手順で貼り終わるまで、この画面を閉じないでください。チャットなどには貼らないでください。</div>
+              <code className="token">{token}</code>
+              <button className="ghost" onClick={() => copy(token, '鍵をコピーしました')}>鍵をコピー</button>
+            </>
+          ) : me.isPresident ? (
+            s?.issued_at && !confirm
+              ? <button className="ghost" onClick={() => setConfirm(true)}>鍵を発行し直す（{when(s.issued_at)}に発行済み）</button>
+              : <button className="ghost" onClick={issue}>{s?.issued_at ? '発行し直す（前の鍵は使えなくなります）' : '鍵を発行する'}</button>
+          ) : <p className="note">部長が発行します。</p>}
+        </div></li>
+        <li><span className="tl-dot">4</span><div className="tl-body"><b>シートで初期設定する</b>
+          <p className="note">シートを開き直すとメニューに「アプリ連携」が出ます。「初期設定」を押し、鍵を貼ります。初回はGoogleの許可画面が出るので「許可」を押してください。以後は自動で同期され、急ぐときは「今すぐ同期」を押します。</p></div></li>
+      </ol>
+    </section>
   )
 }

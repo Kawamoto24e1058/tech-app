@@ -25,7 +25,7 @@ async function as(browser, u) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'ja-JP' })
   const s = await session(u)
   await ctx.addInitScript((v) => localStorage.setItem('sb-127-auth-token', v), JSON.stringify(s))
-  const page = await ctx.newPage()
+  const page = await ctx.newPage(); (globalThis.__pages ??= []).push(page)
   page.on('pageerror', (e) => console.log('[pageerror]', u, e.message))
   page.on('console', (m) => { if (m.type() === 'error') console.log('[console]', u, m.text().slice(0, 200)) })
   return page
@@ -204,5 +204,32 @@ const shot = (p, n) => p.screenshot({ path: `${OUT}/${n}.png` })
   if (copiedText.includes('山田')) throw new Error('不参加と答えた人が催促文に入っている')
   log('出欠の催促文：', copiedText.split('\n')[1] ?? copiedText)
   await shot(T, '16-rsvp-detail')
+
+  // 寄付・謝礼の受け取り報告
+  await A.goto(BASE + '/apply'); await A.getByText('お金をもらった').click()
+  await A.getByRole('button', { name: /寄付/ }).click(); await A.getByLabel('くれた人・団体').fill('OB会')
+  await A.getByLabel('金額（円）').fill('5000'); await shot(A, '17-income-report')
+  await A.getByRole('button', { name: '報告する' }).click(); await A.getByText('会計担当に渡してください').waitFor()
+  await T.goto(BASE); await T.locator('.todo', { hasText: '寄付・謝礼の報告が 1件' }).getByRole('link', { name: '確認する' }).click()
+  await T.getByText('寄付：OB会').waitFor(); await shot(T, '18-income-queue')
+  await T.getByRole('button', { name: /受け取って入金する/ }).click(); await T.getByText('入金しました').waitFor(); log('寄付の報告→会計担当が受け取って入金')
+
+  // 部費（年1回・現役全員・部費の残高に入金）
+  await T.goto(BASE + '/collect'); await T.getByText('部費の集金を作る（年1回）').click()
+  await T.getByRole('button', { name: /の部費を集める/ }).click(); await T.getByText('部費の集金を作りました').waitFor(); await shot(T, '19-club-fee')
+  log('部費の集金を作成（現役の全員・1000円）')
+
+  // スプレッドシート同期（Apps Script と同じ呼び出し）
+  const P = await as(browser, 'pres'); await P.goto(BASE + '/kaikei/settings'); await P.getByRole('button', { name: '鍵を発行する' }).click()
+  const token = (await P.locator('code.token').textContent()).trim(); await shot(P, '20-sheet-settings')
+  const sync = (rows) => fetch(`${API}/rest/v1/rpc/sheet_sync`, { method: 'POST', headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_token: token, p_rows: rows, p_domain: 'ex.jp' }) }).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.message); return j })
+  const s1 = await sync([{ student_id: '26E9001', name: '新入 太郎', status: '現役', titles: [], edited_at: new Date().toISOString() },
+    { student_id: '21J9002', name: '先輩 花子', status: '引退', titles: ['渉外'], edited_at: new Date().toISOString() }])
+  const fee = s1.members.find((m) => m.student_id === '26E9001')?.fee
+  if (s1.added !== 2 || fee !== '未納') throw new Error('同期の結果がおかしい ' + JSON.stringify(s1).slice(0, 300))
+  log(`シート同期：追加 ${s1.added}人・新入部員は部費「${fee}」・OBは対象外`)
+  await P.goto(BASE + '/kaikei/members'); await P.getByRole('button', { name: /OB（引退） 1/ }).click(); await P.getByText('先輩 花子').waitFor(); await shot(P, '21-members-ob')
+  log('名簿：OBのタブに同期した先輩が出る')
   await browser.close()
-})().catch((e) => { console.error('✘', e.message); process.exit(1) })
+})().catch(async (e) => { console.error('✘', e.message); for (const p of (globalThis.__pages ?? [])) await p.screenshot({ path: OUT + '/zz-fail-' + Math.random().toString(36).slice(2, 6) + '.png' }).catch(() => {}); process.exit(1) })

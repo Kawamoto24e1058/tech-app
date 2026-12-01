@@ -84,6 +84,43 @@ function GuestAdder({ onAdd }: { onAdd: (g: GuestInput[]) => void }) {
 }
 
 /** 管理 → 集金 タブ */
+/** 部費（年1回）：現役の全員が対象。受け取ると部費の資金に入金される */
+function ClubFeeCreator({ onDone }: { onDone: (id: string) => void }) {
+  const toast = useToast()
+  const funds = useAsync(() => api.funds(), [])
+  const clubFunds = (funds.data ?? []).filter((f) => f.active && f.kind === 'club_fee')
+  const [fund, setFund] = useState('')
+  const [amount, setAmount] = useState('1000')
+  const [due, setDue] = useState('')
+  const [busy, setBusy] = useState(false)
+  const fid = fund || clubFunds[0]?.id || ''
+  const create = async () => {
+    setBusy(true)
+    try {
+      const id = await rpc<string>('create_club_fee', { p_fund_id: fid, p_amount: toNum(amount), p_title: null, p_due: due || null })
+      toast('部費の集金を作りました')
+      onDone(id)
+    } catch (e) { toast((e as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <details className="feebox" style={{ marginTop: 12 }}>
+      <summary>部費の集金を作る（年1回）</summary>
+      <p className="note">現役の部員全員が対象になります（OB・退部の人は対象外）。受け取ったお金は自動で部費の残高に入ります。あとから入部した人も自動で対象に加わります。</p>
+      {funds.data && clubFunds.length === 0 && <p className="err">部費の資金がありません。先に「残高・入金」で部費の資金を作ってください。</p>}
+      {clubFunds.length > 1 && (
+        <label className="fld"><span>入金先</span><select value={fid} onChange={(e) => setFund(e.target.value)}>
+          {clubFunds.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
+      )}
+      <div className="two">
+        <label className="fld"><span>1人あたり（円）</span><input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+        <label className="fld"><span>期限（任意）</span><input type="date" value={due} min={todayISO()} onChange={(e) => setDue(e.target.value)} /></label>
+      </div>
+      <button className="big" disabled={busy || !fid || !(toNum(amount) > 0)} onClick={create}>
+        {clubFunds.length === 1 ? `「${clubFunds[0].name}」の部費を集める` : '部費の集金を作る'}</button>
+    </details>
+  )
+}
+
 export function CollectionsTab() {
   const me = useMe()
   const toast = useToast()
@@ -122,7 +159,7 @@ export function CollectionsTab() {
     const s = summary(c)
     return (
       <Link key={c.id} className="rq" to={`/collect/${c.id}`}>
-        <div className="rqh"><span>{c.title}</span><b>{yen(s.collected)}／{yen(s.expected)}</b></div>
+        <div className="rqh"><span>{c.club_fee && <em className="title-chip" style={{ marginLeft: 0, marginRight: 6 }}>部費</em>}{c.title}</span><b>{yen(s.collected)}／{yen(s.expected)}</b></div>
         <div className="bar" style={{ margin: '10px 0 6px' }}><i className="av" style={{ width: `${s.target ? (s.paid / s.target) * 100 : 0}%` }} /></div>
         <p className="nx" style={{ margin: 0 }}>{s.paid}/{s.target}人{s.reported ? `・確認待ち ${s.reported}人` : ''}{c.due && !c.closed_at ? `・期限 ${md(c.due)}` : ''}{c.closed_at ? '・締め済み' : ''}</p>
       </Link>
@@ -130,6 +167,7 @@ export function CollectionsTab() {
   }
   return (
     <>
+      {me.canApprove && !open.some((c) => c.club_fee) && <ClubFeeCreator onDone={(id) => nav(`/collect/${id}`)} />}
       {me.isOfficer && (
         <details style={{ marginTop: 12 }} open={list.data.length === 0}>
           <summary>新しい集金を作る</summary>

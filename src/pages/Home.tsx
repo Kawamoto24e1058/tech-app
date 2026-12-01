@@ -20,6 +20,8 @@ export default function Home() {
     [me.canApprove],
   )
   const cols = useAsync(() => api.myCollections(me.id), [me.id])
+  const incomes = useAsync(() => (me.canApprove ? api.incomeReports() : Promise.resolve([])), [me.canApprove])
+  const incomePending = (incomes.data ?? []).filter((r) => r.status === 'reported').length
   const nameOf = (id: string | null) => names.data?.find((n) => n.id === id)?.name ?? ''
   const myLoans = (loans.data ?? []).filter((l) => l.lender_id === me.id || l.borrower_id === me.id)
 
@@ -55,8 +57,8 @@ export default function Home() {
           <span className="avatar" aria-hidden="true">{me.name.trim().slice(0, 1)}</span>
         </header>
         {mine.error && <ErrorBox message={mine.error} onRetry={mine.reload} />}
-        {me.canApprove && <TreasurerCards me={me.id} queue={queue.data ?? []} />}
-        <MemberTodo reqs={reqs} loans={myLoans} me={me.id} nameOf={nameOf} loanAction={loanAction} quiet={me.canApprove && (queue.data ?? []).some((q) => (q.status === 'pending' && q.applicant_id !== me.id) || q.status === 'approved' || q.status === 'receipt_submitted')} />
+        {me.canApprove && <TreasurerCards me={me.id} queue={queue.data ?? []} incomes={incomePending} />}
+        <MemberTodo reqs={reqs} loans={myLoans} me={me.id} nameOf={nameOf} loanAction={loanAction} quiet={me.canApprove && (incomePending > 0 || (queue.data ?? []).some((q) => (q.status === 'pending' && q.applicant_id !== me.id) || q.status === 'approved' || q.status === 'receipt_submitted'))} />
         <QuickActions items={[
           { to: '/apply', label: '申請する', icon: 'plus', accent: 'blue' },
           { to: '/collect', label: '参加費', icon: 'collect', accent: 'green', badge: toPay },
@@ -91,12 +93,23 @@ export default function Home() {
   )
 }
 
-function TreasurerCards({ me, queue }: { me: string; queue: Req[] }) {
+function TreasurerCards({ me, queue, incomes }: { me: string; queue: Req[]; incomes: number }) {
   const pending = queue.filter((r) => r.status === 'pending' && r.applicant_id !== me)
   const oldest = pending.length ? Math.max(...pending.map((r) => daysAgo(r.created_at))) : 0
   const handover = queue.filter((r) => r.status === 'approved').length
   const settle = queue.filter((r) => r.status === 'receipt_submitted').length
-  if (!pending.length && !handover && !settle) return null
+  if (!pending.length && !handover && !settle && !incomes) {
+    return null
+  }
+  if (!pending.length && !handover && !settle) {
+    return (
+      <div style={{ marginBottom: 12 }}>
+        <Todo icon="yen" eyebrow="会計担当のやること" who="you" title={`寄付・謝礼の報告が ${incomes}件 あります`} sub="お金を受け取って、部の残高に入金してください">
+          <Link className="b1" style={btn} to="/kaikei/approvals?tab=income">確認する</Link>
+        </Todo>
+      </div>
+    )
+  }
   return (
     <div style={{ marginBottom: 12 }}>
       <Todo icon="approve" eyebrow="会計担当のやること" tone={oldest >= 3 ? 'warn' : undefined} who={pending.length ? 'you' : undefined}
@@ -104,6 +117,7 @@ function TreasurerCards({ me, queue }: { me: string; queue: Req[] }) {
         sub={pending.length ? `最も古いのは${oldest ? oldest + '日前' : '今日'}の申請です` : undefined}>
         <Link className="b1" style={btn} to={pending.length ? '/kaikei/approvals' : '/kaikei/approvals?tab=cash'}>{pending.length ? '承認する' : '確認する'}</Link>
         {(handover > 0 || settle > 0) && <Link className="b2" style={btn} to="/kaikei/approvals?tab=cash">現金 {handover}・精算 {settle}</Link>}
+        {incomes > 0 && <Link className="b2" style={btn} to="/kaikei/approvals?tab=income">寄付・謝礼 {incomes}</Link>}
       </Todo>
     </div>
   )

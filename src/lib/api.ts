@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import type { CashRow, Category, Collection, MyCollection, Fund, FundBalance, LedgerRow, Loan, MemberRow, Req, RequestStatus } from './types'
+import type { CashRow, Category, Collection, MyCollection, Fund, FundBalance, IncomeReport, LedgerRow, Loan, MemberRow, Req, RequestStatus } from './types'
 
 export async function rpc<T = void>(fn: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.rpc(fn, args)
@@ -56,13 +56,21 @@ export const api = {
     return Object.fromEntries(rows.map((r) => [r.key, Number(r.value)])) as Record<string, number>
   },
   saveSetting: (key: string, value: number) => q(supabase.from('app_settings').update({ value }).eq('key', key).select()),
-  addMember: (m: { email: string; name: string; grade: string | null; roles: string[] }) =>
-    q(supabase.from('members').insert({ ...m, email: m.email.trim().toLowerCase() }).select()),
+  addMember: (m: { email: string; name: string; grade: string | null; roles: string[]; student_id?: string | null }) =>
+    q(supabase.from('members').insert({ ...m, email: m.email.trim().toLowerCase(), student_id: m.student_id || sidOf(m.email) }).select()),
   addMembers: (rows: { email: string; name: string; grade: string | null }[]) =>
-    q(supabase.from('members').insert(rows.map((r) => ({ ...r, email: r.email.trim().toLowerCase(), roles: [] }))).select('id')),
-  updateMember: (id: string, patch: Partial<Pick<MemberRow, 'roles' | 'active' | 'name' | 'grade'>>) =>
+    q(supabase.from('members').insert(rows.map((r) => ({ ...r, email: r.email.trim().toLowerCase(), roles: [], student_id: sidOf(r.email) }))).select('id')),
+  updateMember: (id: string, patch: Partial<Pick<MemberRow, 'roles' | 'active' | 'name' | 'grade' | 'status' | 'titles' | 'student_id'>>) =>
     q(supabase.from('members').update(patch).eq('id', id).select()),
+  incomeReports: () => q<IncomeReport[]>(supabase.from('income_reports').select('*, reporter:members!income_reports_reporter_id_fkey(name)').order('created_at', { ascending: false })),
+  sheetStatus: () => rpc<{ issued_at: string | null; last_sync_at: string | null; last_result: string | null }>('sheet_sync_status'),
   addFund: (f: { name: string; kind: Fund['kind']; fiscal_year: number }) => q(supabase.from('funds').insert(f).select()),
+}
+
+/** 大学のメール（学籍番号@…）なら学籍番号を返す */
+export function sidOf(email: string): string | null {
+  const local = email.trim().split('@')[0]
+  return /^\d{2}[a-z]{1,2}\d{3,4}$/i.test(local) ? local.toUpperCase() : null
 }
 
 export function receiptUrl(path: string) {

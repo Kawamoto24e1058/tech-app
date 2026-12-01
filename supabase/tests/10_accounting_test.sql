@@ -397,6 +397,89 @@ select public.set_collection_exempt(tst.entry(tst.id('rsvp'), tst.id('m_b')), tr
 select public.respond_collection(tst.id('rsvp'), true);
 select tst.ok((select status from public.collection_members where collection_id = tst.id('rsvp')) = 'exempt', '幹部が決めた免除は本人の回答で外れない');
 
+\echo '--- 部員の状態と部費'
+reset role;
+update public.members set status = '引退' where email = 'c@ex.jp';
+select tst.ok((select active from public.members where email = 'c@ex.jp'), '引退（OB）でもログインはできる');
+update public.members set status = '退部' where email = 'c@ex.jp';
+select tst.ok(not (select active from public.members where email = 'c@ex.jp'), '退部にするとログインできなくなる');
+update public.members set active = true where email = 'c@ex.jp';
+select tst.ok((select status from public.members where email = 'c@ex.jp') = '現役', 'ログインを戻すと現役に戻る');
+update public.members set status = '引退' where email = 'c@ex.jp';
+:as_a
+select tst.err(format($$select public.create_club_fee(%L, 1000, null)$$, tst.id('club27')), '%会計担当か部長%', '部員は部費の集金を作れない');
+:as_treasurer
+select tst.put('fee', public.create_club_fee(tst.id('club27'), 1000, null));
+select tst.ok((select count(*) from public.collection_members where collection_id = tst.id('fee'))
+  = (select count(*) from public.members where status = '現役'), '部費は現役の全員が対象');
+select tst.ok(not exists (select 1 from public.collection_members cm join public.members m on m.id = cm.member_id
+  where cm.collection_id = tst.id('fee') and m.status <> '現役'), '引退（OB）は部費の対象外');
+select tst.err(format($$select public.create_club_fee(%L, 1000, null)$$, tst.id('club27')), '%すでにあります%', '同じ資金の部費を二重に作れない');
+create temp table fee_before as select available from public.fund_balances where id = tst.id('club27');
+select public.confirm_collection_paid((select cm.id from public.collection_members cm join public.members m on m.id = cm.member_id
+  where cm.collection_id = tst.id('fee') and m.name = '田中'), true, 'cash');
+select tst.ok((select available from public.fund_balances where id = tst.id('club27')) = (select available + 1000 from fee_before), '部費を受け取ると部費の残高に入る');
+select public.confirm_collection_paid((select cm.id from public.collection_members cm join public.members m on m.id = cm.member_id
+  where cm.collection_id = tst.id('fee') and m.name = '田中'), false);
+select tst.ok((select available from public.fund_balances where id = tst.id('club27')) = (select available from fee_before), '受け取りを取り消すと残高も戻る');
+
+\echo '--- 寄付・謝礼の受け取り報告'
+:as_b
+select tst.err($$select public.report_income('寄付', ' ', 5000, current_date, null)$$, '%名前%', 'くれた人の名前が必要');
+select tst.put('gift', public.report_income('寄付', 'OB会', 5000, current_date, '機材のため'));
+select tst.err(format($$select public.accept_income_report(%L, %L)$$, tst.id('gift'), tst.id('club27')), '%会計担当か部長%', '部員は自分で受け付けられない');
+:as_a
+select tst.ok((select count(*) from public.income_reports) = 0, '他の部員の報告は見えない');
+:as_treasurer
+create temp table cash_before as select balance from public.cash_book;
+select public.accept_income_report(tst.id('gift'), tst.id('club27'));
+select tst.ok((select available from public.fund_balances where id = tst.id('club27')) = (select available + 5000 from fee_before), '受け付けると資金に入金');
+select tst.ok((select balance from public.cash_book) = (select balance + 5000 from cash_before), '現金なら金庫にも入る');
+select tst.err(format($$select public.accept_income_report(%L, %L)$$, tst.id('gift'), tst.id('club27')), '%受け付け待ち%', '二重に受け付けられない');
+:as_b
+select tst.put('gift2', public.report_income('謝礼', '〇〇高校', 3000, current_date, '出前授業', 'transfer'));
+:as_treasurer
+select tst.err(format($$select public.reject_income_report(%L, '')$$, tst.id('gift2')), '%理由%', '差し戻しには理由が必要');
+select public.reject_income_report(tst.id('gift2'), '部ではなく個人への謝礼のため');
+select tst.ok((select status from public.income_reports where id = tst.id('gift2')) = 'rejected', '報告を差し戻せる');
+
+\echo '--- スプレッドシートとの同期'
+:as_treasurer
+select tst.err($$select public.issue_sheet_token()$$, '%部長%', '鍵は部長だけが発行できる');
+:as_president
+create temp table tok as select public.issue_sheet_token() as t;
+reset role;
+grant usage on schema tst to anon; grant execute on all functions in schema tst to anon; grant select on tok to anon;
+reset role; set role anon;
+select tst.err($$select public.sheet_sync('wrong', '[]')$$, '%鍵が正しくありません%', '違う鍵では同期できない');
+create temp table r1 as select public.sheet_sync((select t from tok), jsonb_build_array(
+  jsonb_build_object('student_id', '26e0001', 'name', '新入 太郎', 'status', '現役', 'titles', '[]'::jsonb, 'edited_at', now()),
+  jsonb_build_object('student_id', '21J0002', 'name', '先輩  花子', 'status', '引退', 'titles', '["渉外"]'::jsonb, 'edited_at', now()),
+  jsonb_build_object('student_id', 'abc', 'name', 'だめ')), 'ex.jp') as r;
+reset role;
+select tst.ok((select (r->>'added')::int = 2 and (r->>'skipped')::int = 1 from r1), 'シートの新しい部員を追加、学籍番号がない行は読み飛ばす');
+select tst.ok((select email = '26e0001@ex.jp' and grade is not null and active from public.members where student_id = '26E0001'), '学籍番号からメール・回生を作る');
+select tst.ok((select status = '引退' and titles = '{渉外}' and name = '先輩 花子' from public.members where student_id = '21J0002'), '状態・役職・名前がシートから入る');
+select tst.ok(exists (select 1 from public.collection_members cm join public.members m on m.id = cm.member_id
+  where cm.collection_id = tst.id('fee') and m.student_id = '26E0001'), '新しい現役部員は部費の対象に自動で入る');
+:as_president
+update public.members set status = '退部' where student_id = '26E0001';
+reset role; set role anon;
+create temp table r2 as select public.sheet_sync((select t from tok), jsonb_build_array(
+  jsonb_build_object('student_id', '26E0001', 'name', '新入 太郎', 'status', '現役', 'edited_at', now() - interval '1 day')), 'ex.jp') as r;
+reset role;
+select tst.ok((select status from public.members where student_id = '26E0001') = '退部', 'アプリの方が新しければアプリの状態を残す');
+select tst.ok((select m->>'status' = '退部' from r2, jsonb_array_elements(r->'members') m where m->>'student_id' = '26E0001'), 'アプリの状態がシートに返る');
+select tst.ok((select m->>'fee' is not null from r2, jsonb_array_elements(r->'members') m where m->>'student_id' = '21J0002') is not true, 'OBには部費の欄がない');
+set role anon;
+create temp table r3 as select public.sheet_sync((select t from tok), jsonb_build_array(
+  jsonb_build_object('student_id', '26E0001', 'name', '新入 太郎', 'status', '現役', 'edited_at', now() + interval '1 minute')), 'ex.jp') as r;
+reset role;
+select tst.ok((select status from public.members where student_id = '26E0001') = '現役', 'シートの方が新しければシートの状態を採用');
+set role anon;
+select tst.err($$select count(*) from public.members$$, '%permission denied%', '鍵があってもテーブルは直接読めない');
+reset role;
+
 \echo '--- 名簿の管理と履歴'
 :as_treasurer
 update public.members set roles = '{officer,treasurer,president}' where email = 'treas@ex.jp';
