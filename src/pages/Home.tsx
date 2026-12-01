@@ -42,8 +42,8 @@ export default function Home() {
   const pendingApprovals = (queue.data ?? []).filter((r) => r.status === 'pending' && r.applicant_id !== me.id).length
   const tiles: { f: Feature; value: string; hot: boolean }[] = [
     { f: FEATURES.requests, value: open.length ? `進行中 ${open.length}件` : '新しく申請する', hot: false },
-    { f: FEATURES.collect, value: toPay ? `払うもの ${toPay}件` : '払うものはなし', hot: toPay > 0 },
-    { f: FEATURES.loans, value: openLoans ? `未精算 ${openLoans}件` : '記録はなし', hot: false },
+    { f: FEATURES.collect, value: toPay ? `払うもの ${toPay}件` : '払うものなし', hot: toPay > 0 },
+    { f: FEATURES.loans, value: openLoans ? `未精算 ${openLoans}件` : '記録なし', hot: false },
   ]
   if (me.isOfficer) tiles.push({ f: FEATURES.kaikei, value: me.canApprove ? (pendingApprovals ? `承認待ち ${pendingApprovals}件` : '承認待ちなし') : '残高・名簿など', hot: pendingApprovals > 0 })
   const today = new Date()
