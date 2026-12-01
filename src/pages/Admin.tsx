@@ -506,7 +506,7 @@ function SheetSync() {
   return (
     <section className="panel" style={{ marginTop: 20 }}>
       <h3 style={{ marginTop: 0 }}>スプレッドシート連携</h3>
-      <p className="note" style={{ marginTop: 0 }}>「テック管理」の「部員計算」シートと、名前・状態・役職・部費を15分ごとに自動で同期します。電話番号などはアプリに送りません。</p>
+      <p className="note" style={{ marginTop: 0 }}>「テック管理」の「部員計算」シートと15分ごとに自動で同期します。元のシートで書き換えるのは「状態」「役職」のセルだけで、列や行は足しません。部費の状況などは新しい「アプリ同期」タブに出ます。電話番号などはアプリに送りません。</p>
       <p className="note">{s?.last_sync_at ? `✓ 最後の同期：${when(s.last_sync_at)}（${s.last_result ?? ''}）` : s?.issued_at ? 'まだ同期されていません（手順2・3へ）' : 'まだ設定されていません'}</p>
       <ol className="tl setup">
         <li><span className="tl-dot">1</span><div className="tl-body"><b>スクリプトをコピーする（部長）</b>
@@ -521,8 +521,8 @@ function SheetSync() {
         </div></li>
         <li><span className="tl-dot">2</span><div className="tl-body"><b>シートに貼る</b>
           <p className="note">「テック管理」を部（tech）のアカウントで開き、「拡張機能」→「Apps Script」。最初からある文字をすべて消して貼り付け、保存（💾）します。チャットなどには貼らないでください。</p></div></li>
-        <li><span className="tl-dot">3</span><div className="tl-body"><b>初期設定を押す</b>
-          <p className="note">シートを開き直すと、メニューに「アプリ連携」が出ます。「初期設定」を押し、Googleの確認画面で「許可」を押せば完了です。以後は15分ごとに自動で同期されます。</p></div></li>
+        <li><span className="tl-dot">3</span><div className="tl-body"><b>setup を実行する</b>
+          <p className="note">Apps Script の画面上の「▷ 実行」の右の欄で「setup」を選び、「▷ 実行」。Googleの確認画面では「詳細」→「安全ではないページに移動」→「許可」。下の実行ログに「アプリと同期しました」と出れば完了です。以後は15分ごとに自動で同期されます。</p></div></li>
       </ol>
       <p className="note">うまくいかないとき：「ファイル」→「変更履歴」で設置前に戻せます。</p>
     </section>
