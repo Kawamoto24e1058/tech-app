@@ -58,7 +58,7 @@ export type Feature = { to: string; label: string; icon: IconName; accent: strin
 export const FEATURES: Record<string, Feature> = {
   home: { to: '/', label: 'ホーム', icon: 'home', accent: 'blue', desc: 'いまやることと、申請の入口' },
   requests: { to: '/requests', label: '申請', icon: 'request', accent: 'blue', desc: '部のお金を使う申請と、その進み具合' },
-  collect: { to: '/collect', label: '集金', icon: 'collect', accent: 'green', desc: '打ち上げや合宿などの参加費' },
+  collect: { to: '/collect', label: '集金', icon: 'collect', accent: 'green', desc: '打ち上げ・合宿・部費などの集金' },
   loans: { to: '/loans', label: '貸し借り', icon: 'loan', accent: 'amber', desc: '部員どうしで立て替えたお金の記録' },
   kaikei: { to: '/kaikei', label: '会計', icon: 'kaikei', accent: 'teal', desc: '幹部向けの会計の機能', officer: true },
   approvals: { to: '/kaikei/approvals', label: '承認・精算', icon: 'approve', accent: 'teal', desc: '申請の承認、現金渡し、精算', officer: true },
@@ -376,6 +376,30 @@ export function ActionMenu({ title, items, defaultOpen }: { title?: string; item
               <span className="am-chev" aria-hidden="true">›</span>
             </button>
             {open === i.key && <div className="am-body">{i.body}</div>}
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+export type NavItem = { to: string; icon: IconName; title: string; desc?: string; value?: string; badge?: number; tone?: 'main' | 'quiet' }
+/** 画面への入口の一覧：アイコン・名前・説明・右に数字。押すとその画面へ */
+export function NavList({ title, items }: { title?: string; items: NavItem[] }) {
+  if (items.length === 0) return null
+  return (
+    <section className="amenu">
+      {title && <h3>{title}</h3>}
+      <div className="amenu-list">
+        {items.map((i) => (
+          <div key={i.to + i.title} className={`am-item ${i.tone ?? ''}`}>
+            <Link className="am-head navrow" to={i.to}>
+              <span className="am-ic"><Icon name={i.icon} size={20} /></span>
+              <span className="am-t"><b>{i.title}</b>{i.desc && <small>{i.desc}</small>}</span>
+              {i.value && <span className="nv-val">{i.value}</span>}
+              {i.badge ? <span className="nv-badge">{i.badge}</span> : null}
+              <span className="am-chev" aria-hidden="true">›</span>
+            </Link>
           </div>
         ))}
       </div>

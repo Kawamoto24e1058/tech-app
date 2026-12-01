@@ -479,8 +479,8 @@ export function CollectPage() {
   return (
     <>
       <div className="scr top">
-        <PageHead f={FEATURES.collect} sub={me.isOfficer ? '参加費などの集金を作り、誰が払ったかを記録します' : '払う必要のある参加費などが表示されます'} />
-        <ZoneHead icon="user" title="あなたの支払い" sub="払う必要のある参加費・部費" />
+        <PageHead f={FEATURES.collect} sub={me.isOfficer ? '参加費・部費を集めて、誰が払ったかを記録します' : 'あなたが払う参加費・部費が出ます'} />
+        {me.isOfficer && <ZoneHead icon="user" title="あなたの支払い" sub="自分が払う参加費・部費" />}
         <MyCollections memberId={me.id} heading={false} empty={<p className="empty">いま払うものはありません</p>} />
         {me.isOfficer && <><ZoneHead icon="collect" title="集金の管理（幹部）" sub="集金を作る・受け取りを記録する" /><CollectionsTab /></>}
         {history.length > 0 && (

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
-import { ActionMenu, ErrorBox, FormCard, Loading, ReasonAction, useToast } from '../components/ui'
+import { ActionMenu, ErrorBox, FormCard, Icon, Loading, ReasonAction, useToast } from '../components/ui'
 import { api, rpc } from '../lib/api'
 import { daysAgo, daysUntil, given, md, settlementOf, STATUS_LABEL, toNum, todayISO, yen } from '../lib/format'
 import { downloadCsv, toCsv } from '../lib/csv'
@@ -327,14 +327,24 @@ export function ExportData() {
   }
   return (
     <>
-      <p className="note">Excelやスプレッドシートで開けます。学校への報告や、月に1回の控えの保存に使ってください。ファイル名は tech-kaikei_（requests＝申請一覧／ledger＝資金の台帳／cash＝金庫の出納／loans＝貸し借り／income＝寄付・謝礼）_日付.csv です。</p>
-      <div className="tiles">
-        <button className="tile" disabled={busy} onClick={() => exportCsv('requests')}><b>申請一覧</b><span>全員の申請と精算の結果</span></button>
-        <button className="tile" disabled={busy} onClick={() => exportCsv('ledger')}><b>資金の台帳</b><span>入金・予約・支出のすべての記録</span></button>
-        <button className="tile" disabled={busy} onClick={() => exportCsv('cash')}><b>金庫の出納</b><span>金庫の現金の出入りと残高</span></button>
-        <button className="tile" disabled={busy} onClick={() => exportCsv('loans')}><b>個人間の貸し借り</b><span>部員同士の記録</span></button>
-        <button className="tile" disabled={busy} onClick={() => exportCsv('income')}><b>寄付・謝礼</b><span>受け取りの報告と入金先</span></button>
-      </div>
+      <p className="note" style={{ marginTop: 0 }}>押すとCSVファイルが保存され、Excelやスプレッドシートで開けます。月に1回の控えや、学校への報告に使ってください。</p>
+      <section className="amenu"><div className="amenu-list">
+          <div className="am-item"><button className="am-head" disabled={busy} onClick={() => exportCsv('requests')}>
+            <span className="am-ic"><Icon name="export" size={20} /></span><span className="am-t"><b>申請一覧</b><small>全員の申請と精算の結果</small></span><span className="nv-val">保存</span>
+          </button></div>
+          <div className="am-item"><button className="am-head" disabled={busy} onClick={() => exportCsv('ledger')}>
+            <span className="am-ic"><Icon name="export" size={20} /></span><span className="am-t"><b>資金の台帳</b><small>入金・支出・繰越のすべての記録</small></span><span className="nv-val">保存</span>
+          </button></div>
+          <div className="am-item"><button className="am-head" disabled={busy} onClick={() => exportCsv('cash')}>
+            <span className="am-ic"><Icon name="export" size={20} /></span><span className="am-t"><b>金庫の出納</b><small>金庫の現金の出入りと残高</small></span><span className="nv-val">保存</span>
+          </button></div>
+          <div className="am-item"><button className="am-head" disabled={busy} onClick={() => exportCsv('loans')}>
+            <span className="am-ic"><Icon name="export" size={20} /></span><span className="am-t"><b>貸し借り</b><small>部員どうし・外部との貸し借り</small></span><span className="nv-val">保存</span>
+          </button></div>
+          <div className="am-item"><button className="am-head" disabled={busy} onClick={() => exportCsv('income')}>
+            <span className="am-ic"><Icon name="export" size={20} /></span><span className="am-t"><b>寄付・謝礼</b><small>受け取りの報告と入金先</small></span><span className="nv-val">保存</span>
+          </button></div>
+      </div></section>
     </>
   )
 }

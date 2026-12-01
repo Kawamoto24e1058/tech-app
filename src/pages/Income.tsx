@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ErrorBox, Loading, ReasonAction, useToast } from '../components/ui'
+import { ErrorBox, FormCard, Loading, ReasonAction, useToast } from '../components/ui'
 import { api, rpc } from '../lib/api'
 import { md, toNum, todayISO, yen } from '../lib/format'
 import { useAsync, useMe } from '../lib/hooks'
@@ -38,28 +38,33 @@ export function IncomeNew() {
       <div className="hd"><button className="bk" onClick={() => nav(-1)}>‹ 戻る</button><b>受け取りの報告</b><span /></div>
       <div className="scr flow">
         <p className="q">部としてお金を受け取りましたか？</p>
-        <p className="note" style={{ marginTop: 0 }}>寄付や謝礼は部のお金です。受け取ったら報告して、会計担当に渡してください。会計担当が確認すると部の残高に入ります。</p>
-        <h3>1. 種類</h3>
-        {KINDS.map(({ k, sub }) => (
-          <button key={k} className={`choice ic a-green ${f.kind === k ? 'on' : ''}`} onClick={() => set({ kind: k })} aria-pressed={f.kind === k}>
-            <span className="ptile">{f.kind === k ? '✓' : '¥'}</span>
-            <span className="choice-t"><b>{k}</b><span>{sub}</span></span>
-          </button>
-        ))}
-        <h3>2. 内容</h3>
-        <label className="fld"><span>くれた人・団体</span><input value={f.payer} onChange={(e) => set({ payer: e.target.value })} placeholder="例：OB会、〇〇高校" maxLength={100} /></label>
-        <div className="two">
-          <label className="fld"><span>金額（円）</span><input className="amtin" inputMode="numeric" value={f.amount} onChange={(e) => set({ amount: e.target.value })} placeholder="0" /></label>
-          <label className="fld"><span>受け取った日</span><input type="date" value={f.date} max={todayISO()} onChange={(e) => set({ date: e.target.value })} /></label>
-        </div>
-        <label className="fld"><span>何のお金か（任意）</span><input value={f.purpose} onChange={(e) => set({ purpose: e.target.value })} placeholder="例：文化祭の展示へのお礼" /></label>
-        <div className="seg" style={{ marginTop: 12 }}>
-          <button className={f.method === 'cash' ? 'on' : ''} onClick={() => set({ method: 'cash' })}>現金で受け取った</button>
-          <button className={f.method === 'transfer' ? 'on' : ''} onClick={() => set({ method: 'transfer' })}>部の口座に振り込まれた</button>
-        </div>
+        <p className="note" style={{ marginTop: 0 }}>寄付や謝礼は部のお金です。報告して会計担当に渡すと、部の残高に入ります。</p>
+        <FormCard n={1} title="何のお金？">
+          <div className="kgrid">
+            {KINDS.map(({ k, sub }) => (
+              <button key={k} className={`kopt ${f.kind === k ? 'on' : ''}`} onClick={() => set({ kind: k })} aria-pressed={f.kind === k}>
+                <b>{f.kind === k ? '✓ ' : ''}{k}</b><span>{sub}</span>
+              </button>
+            ))}
+          </div>
+        </FormCard>
+        <FormCard n={2} title="誰から・いくら？">
+          <label className="fld"><span>くれた人・団体</span><input value={f.payer} onChange={(e) => set({ payer: e.target.value })} placeholder="例：OB会、〇〇高校" maxLength={100} /></label>
+          <div className="two">
+            <label className="fld"><span>金額（円）</span><input className="amtin" inputMode="numeric" value={f.amount} onChange={(e) => set({ amount: e.target.value })} placeholder="0" /></label>
+            <label className="fld"><span>受け取った日</span><input type="date" value={f.date} max={todayISO()} onChange={(e) => set({ date: e.target.value })} /></label>
+          </div>
+          <label className="fld"><span>何のお金か（なくてもよい）</span><input value={f.purpose} onChange={(e) => set({ purpose: e.target.value })} placeholder="例：文化祭の展示へのお礼" /></label>
+        </FormCard>
+        <FormCard n={3} title="どう受け取った？" hint={f.method === 'cash' ? '報告したら、現金を会計担当に渡してください' : '会計担当が口座の入金を確かめます'}>
+          <div className="seg" style={{ marginTop: 8 }}>
+            <button className={f.method === 'cash' ? 'on' : ''} onClick={() => set({ method: 'cash' })}>現金で受け取った</button>
+            <button className={f.method === 'transfer' ? 'on' : ''} onClick={() => set({ method: 'transfer' })}>口座に振り込まれた</button>
+          </div>
+        </FormCard>
         {myList.length > 0 && (
           <>
-            <h3>これまでの報告</h3>
+            <h3>あなたのこれまでの報告</h3>
             {myList.slice(0, 5).map((r) => (
               <div className="lo" key={r.id}>
                 <div className="loh"><span>{r.kind}：{r.payer}</span><b>{yen(r.amount)}</b></div>

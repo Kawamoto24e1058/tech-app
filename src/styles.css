@@ -517,3 +517,17 @@ code.token{display:block;word-break:break-all;background:var(--soft);border-radi
 .steps-d summary{font-size:14px}
 .syncstate.warn{background:color-mix(in srgb,var(--warn) 10%,var(--card));border-color:color-mix(in srgb,var(--warn) 30%,var(--line))}
 .syncstate.warn b{color:var(--warn)}
+
+/* 入口の一覧（会計トップなど） */
+.navrow{text-decoration:none}
+.navrow:hover{background:var(--soft)}
+.nv-val{font-family:var(--round);font-weight:700;font-size:15px;white-space:nowrap;color:var(--ink)}
+.nv-badge{min-width:24px;height:24px;padding:0 7px;border-radius:999px;background:var(--warn);color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center}
+.hub-ok{display:flex;align-items:center;gap:10px}
+.hub-ok .am-ic{background:color-mix(in srgb,var(--ok) 15%,var(--card));color:var(--ok)}
+.kgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.kopt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border:1.5px solid var(--line);border-radius:14px;background:var(--bg);text-align:left;font:inherit;color:var(--ink);cursor:pointer}
+.kopt b{font-size:15px;font-family:var(--round)}
+.kopt span{font-size:12px;color:var(--mute);line-height:1.4}
+.kopt.on{border-color:var(--pri);background:var(--soft)}
+.kopt.on b{color:var(--pri)}

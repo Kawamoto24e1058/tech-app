@@ -58,10 +58,10 @@ export default function Home() {
         </header>
         {mine.error && <ErrorBox message={mine.error} onRetry={mine.reload} />}
         {me.canApprove && <TreasurerCards me={me.id} queue={queue.data ?? []} incomes={incomePending} />}
-        <MemberTodo reqs={reqs} loans={myLoans} me={me.id} nameOf={nameOf} loanAction={loanAction} quiet={me.canApprove && (incomePending > 0 || (queue.data ?? []).some((q) => (q.status === 'pending' && q.applicant_id !== me.id) || q.status === 'approved' || q.status === 'receipt_submitted'))} />
+        <MemberTodo reqs={reqs} loans={myLoans} me={me.id} nameOf={nameOf} loanAction={loanAction} collectTodo={toPay} quiet={me.canApprove && (incomePending > 0 || (queue.data ?? []).some((q) => (q.status === 'pending' && q.applicant_id !== me.id) || q.status === 'approved' || q.status === 'receipt_submitted'))} />
         <QuickActions items={[
           { to: '/apply', label: '申請する', icon: 'plus', accent: 'blue' },
-          { to: '/collect', label: '参加費', icon: 'collect', accent: 'green', badge: toPay },
+          { to: '/collect', label: '集金', icon: 'collect', accent: 'green', badge: toPay },
           { to: '/loans', label: '貸し借り', icon: 'loan', accent: 'amber', badge: openLoans },
           ...(me.isOfficer
             ? [{ to: '/kaikei', label: '会計', icon: 'kaikei' as const, accent: 'teal', badge: pendingApprovals }]
@@ -125,8 +125,8 @@ function TreasurerCards({ me, queue, incomes }: { me: string; queue: Req[]; inco
 
 type LoanAction = (fn: string, l: Loan, extra: Record<string, unknown>, msg: string) => void
 
-function MemberTodo({ reqs, loans, me, nameOf, loanAction, quiet }: {
-  reqs: Req[]; loans: Loan[]; me: string; nameOf: (id: string | null) => string; loanAction: LoanAction; quiet: boolean
+function MemberTodo({ reqs, loans, me, nameOf, loanAction, quiet, collectTodo }: {
+  reqs: Req[]; loans: Loan[]; me: string; nameOf: (id: string | null) => string; loanAction: LoanAction; quiet: boolean; collectTodo: number
 }) {
   const toConfirm = loans.find((l) => l.borrower_id === me && l.status === 'proposed')
   if (toConfirm) {
@@ -168,6 +168,9 @@ function MemberTodo({ reqs, loans, me, nameOf, loanAction, quiet }: {
     )
   }
   if (quiet) return null
+  if (collectTodo > 0) {
+    return <Todo icon="collect" who="you" eyebrow="いまやること" title={`集金のお願いが ${collectTodo}件 あります`} sub="すぐ下のカードで、出欠や支払ったことを伝えてください" />
+  }
   const pending = reqs.find((x) => x.status === 'pending')
   if (pending) return <Todo icon="clock" tone="calm" who="kaikei" r={pending} eyebrow="待っています" title={pending.title} sub="会計担当が確認しています。承認されるとここに出ます" />
   return (
