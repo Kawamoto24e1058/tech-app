@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import type { CashRow, Category, Fund, FundBalance, LedgerRow, Loan, MemberRow, Req, RequestStatus } from './types'
+import type { CashRow, Category, Collection, MyCollection, Fund, FundBalance, LedgerRow, Loan, MemberRow, Req, RequestStatus } from './types'
 
 export async function rpc<T = void>(fn: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.rpc(fn, args)
@@ -42,6 +42,14 @@ export const api = {
   reconciliations: () =>
     q<{ id: string; book_amount: number; actual_amount: number; created_at: string }[]>(
       supabase.from('reconciliations').select('*').order('created_at', { ascending: false }).limit(6)),
+  collections: () =>
+    q<Collection[]>(supabase.from('collections').select('*, collection_members(id, member_id, amount, status, reported_method, paid_method)')
+      .order('created_at', { ascending: false }).limit(100)),
+  collection: (id: string) =>
+    q<Collection>(supabase.from('collections')
+      .select('*, collection_members(*, member:members!collection_members_member_id_fkey(name, grade)), collection_spends(*)').eq('id', id).single()),
+  myCollections: (memberId: string) =>
+    q<MyCollection[]>(supabase.from('collection_members').select('*, collection:collections(*)').eq('member_id', memberId)),
   members: () => q<MemberRow[]>(supabase.from('members').select('*').order('name')),
   settings: async () => {
     const rows = await q<{ key: string; value: number }[]>(supabase.from('app_settings').select('*'))

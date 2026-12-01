@@ -5,10 +5,11 @@ import { api, rpc } from '../lib/api'
 import { daysAgo, daysUntil, given, md, settlementOf, STATUS_LABEL, toNum, todayISO, yen } from '../lib/format'
 import { downloadCsv, toCsv } from '../lib/csv'
 import { parseMemberLines } from '../lib/members'
+import { CollectionsTab } from './Collections'
 import { useAsync, useMe } from '../lib/hooks'
 import type { FundBalance, LedgerKind, Req, Role } from '../lib/types'
 
-const TABS = [['queue', '承認'], ['cash', '現金'], ['funds', '残高'], ['recon', '照合'], ['members', '名簿']] as const
+const TABS = [['queue', '承認'], ['cash', '現金'], ['collect', '集金'], ['funds', '残高'], ['recon', '照合'], ['members', '名簿']] as const
 type Tab = (typeof TABS)[number][0]
 
 export default function Admin() {
@@ -28,6 +29,7 @@ export default function Admin() {
         {tab === 'funds' && <Funds />}
         {tab === 'recon' && <Recon />}
         {tab === 'members' && <Members />}
+        {tab === 'collect' && <CollectionsTab />}
       </div>
       <TabBar />
     </>
@@ -168,7 +170,7 @@ function Funds() {
   return (
     <>
       {all.length === 0 && <p className="empty" style={{ marginTop: 16 }}>資金がまだ登録されていません。下の「資金を追加」から登録してください。</p>}
-      {active.map(card)}
+      <div className="cardgrid">{active.map(card)}</div>
       {inactive.length > 0 && <details><summary>使わなくなった資金（{inactive.length}）</summary>{inactive.map(card)}</details>}
       {me.canApprove && (
         <details style={{ marginTop: 12 }}>

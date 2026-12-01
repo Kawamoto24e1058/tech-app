@@ -139,3 +139,46 @@ details summary{cursor:pointer;color:var(--pri);font-weight:700;padding:8px 0}
 .login h1{font-size:30px;letter-spacing:-.02em;margin:16px 0 6px}
 .login img{width:84px;height:84px}
 .gbtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:54px;border:1.5px solid var(--line);border-radius:14px;background:var(--bg);font-weight:700;font-size:16px;margin-top:24px}
+.okc{color:var(--ok)!important;font-weight:700}
+.picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;max-height:320px;overflow-y:auto;margin-top:10px;padding:2px}
+.picker label{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:15px;cursor:pointer}
+.picker label.on{border-color:var(--pri);background:var(--soft)}
+.picker input{width:18px;height:18px;accent-color:var(--pri);flex:none}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 8px}
+.stats div{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column}
+.stats small{font-size:13px;color:var(--mute)}
+.stats b{font-size:20px;white-space:nowrap;letter-spacing:-.01em}
+.crow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.crow>div:first-child{display:flex;flex-direction:column}
+.crow small{font-size:13px;color:var(--mute)}
+.cbtns{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.cbtns .b1{background:var(--pri);color:var(--on);min-height:40px}
+.cbtns .lnk,.crow>.lnk{padding:6px 0;font-size:14px}
+.cardgrid{display:grid;gap:0 16px}
+.tabs .brand{display:none}
+
+/* パソコンなど広い画面：左にメニュー、内容を広く */
+@media (min-width:900px){
+  .shell{max-width:1180px}
+  .shell:has(.tabs){padding-left:232px}
+  .shell:not(:has(.tabs)){max-width:760px;margin-top:24px;margin-bottom:24px;border-radius:20px;min-height:auto;box-shadow:0 0 0 1px var(--line)}
+  .tabs{top:0;bottom:0;left:max(0px,calc(50% - 590px));right:auto;width:232px;max-width:none;margin:0;flex-direction:column;justify-content:flex-start;gap:4px;padding:24px 14px;border-top:0;border-right:1px solid var(--line)}
+  .tabs .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;padding:4px 10px 20px}
+  .tabs .brand img{width:32px;height:32px}
+  .tabs a{flex:none;flex-direction:row;gap:12px;font-size:16px;padding:11px 12px;border-radius:10px}
+  .tabs a.active{background:var(--soft)}
+  .scr{padding:32px 44px 48px}
+  .scr.top{padding-top:32px}
+  .ttl h1{font-size:32px}
+  .toast{bottom:24px}
+  .cardgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
+  .seg{max-width:640px}
+}
+@media (min-width:1200px){
+  .shell:has(.tabs) .scr.top{max-width:940px}
+}
+.amt-in{width:96px;font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);text-align:right}
+.minor{display:flex;gap:12px;flex-wrap:wrap}
+.minor .lnk{padding:4px 0;font-size:13px;color:var(--mute)}
+.grades{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}

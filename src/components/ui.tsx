@@ -30,6 +30,7 @@ export function TabBar() {
   if (me.isOfficer) tabs.push(['/admin', '管理', 'admin'])
   return (
     <nav className="tabs">
+      <span className="brand"><img src="/icon.svg" alt="" />テック部 会計</span>
       {tabs.map(([to, label, ic]) => (
         <NavLink key={to} to={to} end={to === '/'}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{icons[ic]}</svg>

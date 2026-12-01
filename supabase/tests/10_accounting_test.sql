@@ -294,6 +294,73 @@ select tst.ok(not (select active from public.funds where id = tst.id('club')), '
 :as_a
 select tst.err(format($$select public.carry_over(%L, %L, 1)$$, tst.id('club27'), tst.id('club')), '%会計担当か部長%', '部員は繰り越せない');
 
+\echo '--- 集金（打ち上げの参加費・人ごとの金額）'
+reset role;
+select tst.put('m_a', (select id from public.members where email = 'A@ex.jp'));
+select tst.put('m_b', (select id from public.members where email = 'b@ex.jp'));
+select tst.put('m_c', (select id from public.members where email = 'c@ex.jp'));
+create function tst.entry(p_col uuid, p_member uuid) returns uuid language sql as $$
+  select id from public.collection_members where collection_id = p_col and member_id = p_member $$;
+create function tst.guest(p_col uuid, p_name text) returns uuid language sql as $$
+  select id from public.collection_members where collection_id = p_col and guest_name = p_name $$;
+grant execute on all functions in schema tst to authenticated;
+:as_a
+select tst.err(format($$select public.create_collection('x', 100, null, null, %L)$$, jsonb_build_array(jsonb_build_object('member_id', tst.id('m_a'), 'amount', 100))), '%幹部%', '部員は集金を作れない');
+:as_officer
+select tst.err($$select public.create_collection('空', 100, null, null, '[]')$$, '%対象の人%', '対象が空の集金は作れない');
+select tst.put('col', public.create_collection('打ち上げ', 3000, current_date + 7, '駅前の店', jsonb_build_array(
+  jsonb_build_object('member_id', tst.id('m_a'), 'amount', 2000, 'category', '1回生'),
+  jsonb_build_object('member_id', tst.id('m_b'), 'amount', 3000),
+  jsonb_build_object('member_id', tst.id('m_b'), 'amount', 9999),
+  jsonb_build_object('guest_name', 'OB 佐々木', 'amount', 4000, 'category', 'OB')),
+  true, '{"grades": {"1回生": 2000}, "guest": 4000}'));
+select tst.ok((select count(*) from public.collection_members where collection_id = tst.id('col')) = 3, '同じ部員は二重に入らない／OBは名前だけで加えられる');
+select tst.ok((select amount from public.collection_members where id = tst.entry(tst.id('col'), tst.id('m_a'))) = 2000, '1回生は区分の金額（2000円）');
+select tst.ok((select amount from public.collection_members where id = tst.guest(tst.id('col'), 'OB 佐々木')) = 4000, 'OBは4000円');
+:as_a
+select tst.ok((select count(*) from public.collections) = 1, '部員は自分が対象の集金を見られる');
+select tst.ok((select count(*) from public.collection_members) = 1, '部員はほかの人の支払い状況を見られない');
+select tst.ok((select amount from public.collection_members) = 2000, '部員には自分の金額が見える');
+select public.report_collection_paid(tst.id('col'), 'cash');
+select tst.err(format($$select public.report_collection_paid(%L, 'cash')$$, tst.id('col')), '%報告済み%', '二重に報告できない');
+select tst.err(format($$select public.confirm_collection_paid(%L)$$, tst.entry(tst.id('col'), tst.id('m_a'))), '%幹部%', '部員は自分で受け取り済みにできない');
+reset role; select tst.login('c@ex.jp'); set role authenticated;
+select tst.ok((select count(*) from public.collections) = 0, '対象でない部員には集金が見えない');
+select tst.err(format($$select public.report_collection_paid(%L, 'cash')$$, tst.id('col')), '%対象になっていない%', '対象でない部員は報告できない');
+:as_b
+select public.report_collection_paid(tst.id('col'), 'transfer');
+:as_officer
+create temp table colcash as select balance from public.cash_book;
+select public.confirm_collection_paid(tst.entry(tst.id('col'), tst.id('m_a')));
+select tst.ok((select balance from public.cash_book) = (select balance from colcash) + 2000, '現金で受け取ると、その人の金額が金庫の帳簿に入る');
+select public.confirm_collection_paid(tst.entry(tst.id('col'), tst.id('m_b')));
+select tst.ok((select balance from public.cash_book) = (select balance from colcash) + 2000, '送金で受け取った分は金庫に入れない');
+select tst.err(format($$select public.set_collection_amount(%L, 100)$$, tst.entry(tst.id('col'), tst.id('m_a'))), '%受け取り済み%', '受け取り済みの人の金額は変えられない');
+select public.set_collection_amount(tst.guest(tst.id('col'), 'OB 佐々木'), 5000, 'OB（幹事補助）');
+select tst.ok((select amount = 5000 and category = 'OB（幹事補助）' from public.collection_members where id = tst.guest(tst.id('col'), 'OB 佐々木')), '個別に金額と区分を変えられる');
+select public.confirm_collection_paid(tst.guest(tst.id('col'), 'OB 佐々木'), true, 'cash');
+select tst.ok((select balance from public.cash_book) = (select balance from colcash) + 7000, 'OBの現金も金庫に入る');
+select public.confirm_collection_paid(tst.entry(tst.id('col'), tst.id('m_a')), false);
+select tst.ok((select balance from public.cash_book) = (select balance from colcash) + 5000, '受け取りを取り消すと金庫からも戻す');
+select public.confirm_collection_paid(tst.entry(tst.id('col'), tst.id('m_a')), true, 'cash');
+select tst.ok(public.add_collection_entries(tst.id('col'), jsonb_build_array(
+  jsonb_build_object('member_id', tst.id('m_c'), 'amount', 3000), jsonb_build_object('member_id', tst.id('m_a'), 'amount', 1))) = 1, '対象をあとから追加できる（重複は無視）');
+select public.set_collection_exempt(tst.entry(tst.id('col'), tst.id('m_c')), true, '不参加');
+select tst.err(format($$select public.set_collection_exempt(%L, true)$$, tst.entry(tst.id('col'), tst.id('m_a'))), '%受け取り済み%', '受け取り済みの人は免除にできない');
+select public.add_collection_entries(tst.id('col'), '[{"guest_name": "まちがい", "amount": 100}]');
+select public.remove_collection_entry(tst.guest(tst.id('col'), 'まちがい'));
+select tst.ok(tst.guest(tst.id('col'), 'まちがい') is null, '間違えて加えた人を外せる');
+select tst.err(format($$select public.remove_collection_entry(%L)$$, tst.entry(tst.id('col'), tst.id('m_a'))), '%受け取り済み%', '受け取り済みの人は外せない');
+select public.record_collection_spend(tst.id('col'), 6000, '居酒屋の支払い');
+select tst.ok((select balance from public.cash_book) = (select balance from colcash) + 7000 - 6000, 'お店への支払いを金庫から出す');
+:as_a
+select tst.ok((select count(*) from public.collection_spends) = 0, '部員には支払いの記録は見えない');
+:as_officer
+select public.close_collection(tst.id('col'));
+select tst.err(format($$select public.record_collection_spend(%L, 100, 'x')$$, tst.id('col')), '%締められて%', '締めた集金には記録できない');
+select public.close_collection(tst.id('col'), false);
+select tst.ok((select closed_at is null from public.collections where id = tst.id('col')), '締めを解除できる');
+
 \echo '--- 名簿の管理と履歴'
 :as_treasurer
 update public.members set roles = '{officer,treasurer,president}' where email = 'treas@ex.jp';

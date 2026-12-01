@@ -17,6 +17,7 @@ const Admin = lazy(() => import('./pages/Admin'))
 const Review = lazy(() => import('./pages/Review'))
 const Handover = lazy(() => import('./pages/Handover'))
 const Settle = lazy(() => import('./pages/Settle'))
+const CollectionDetail = lazy(() => import('./pages/Collections').then((m) => ({ default: m.CollectionDetail })))
 
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
@@ -72,6 +73,7 @@ export default function App() {
             <Route path="/admin/review/:id" element={<Review />} />
             <Route path="/admin/hand/:id" element={<Handover />} />
             <Route path="/admin/settle/:id" element={<Settle />} />
+            <Route path="/admin/collect/:id" element={<CollectionDetail />} />
             <Route path="*" element={<Home />} />
           </Routes>
           </Suspense>
