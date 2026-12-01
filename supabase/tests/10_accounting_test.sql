@@ -482,6 +482,19 @@ create temp table r4 as select public.sheet_sync((select t from tok), jsonb_buil
 reset role;
 select tst.ok((select (r->>'skipped')::int = 1 from r4) and not exists (select 1 from public.members where student_id = '99E9999'), '顧問・副顧問の行は部員として入れない');
 set role anon;
+create temp table r5 as select public.sheet_sync((select t from tok), jsonb_build_array(
+  jsonb_build_object('student_id', '22J0005', 'name', '辞めた 人', 'status', '退部', 'edited_at', now())), 'ex.jp') as r;
+reset role;
+select tst.ok(not exists (select 1 from public.members where student_id = '22J0005'), 'アプリにいない退部者は取り込まない');
+reset role;
+update public.members set grade = '9年' where student_id = '26E0001';
+:as_treasurer
+select tst.err($$select public.recompute_grades()$$, '%部長%', '回生の付け直しは部長だけ');
+:as_president
+select tst.ok(public.recompute_grades() >= 1, '学籍番号から回生を付け直せる');
+reset role;
+select tst.ok((select grade from public.members where student_id = '26E0001') = private.grade_from_sid('26E0001'), '付け直した回生が学籍番号と合う');
+set role anon;
 select tst.err($$select count(*) from public.members$$, '%permission denied%', '鍵があってもテーブルは直接読めない');
 reset role;
 

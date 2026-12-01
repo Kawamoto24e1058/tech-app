@@ -235,5 +235,9 @@ const shot = (p, n) => p.screenshot({ path: `${OUT}/${n}.png` })
   log(`シート同期：追加 ${s1.added}人・新入部員は部費「${fee}」・OBは対象外`)
   await P.goto(BASE + '/kaikei/members'); await P.getByRole('button', { name: /OB（引退） 1/ }).click(); await P.getByText('先輩 花子').waitFor(); await shot(P, '21-members-ob')
   log('名簿：OBのタブに同期した先輩が出る')
+
+  // 年度の切り替え
+  await P.goto(BASE + '/kaikei/year'); await P.getByRole('button', { name: '回生を付け直す' }).click(); await P.getByText(/人の回生を付け直しました|回生はすでに最新です/).waitFor()
+  await shot(P, '22-year-change'); log('年度の切り替え：回生を学籍番号から付け直す')
   await browser.close()
 })().catch(async (e) => { console.error('✘', e.message); for (const p of (globalThis.__pages ?? [])) await p.screenshot({ path: OUT + '/zz-fail-' + Math.random().toString(36).slice(2, 6) + '.png' }).catch(() => {}); process.exit(1) })

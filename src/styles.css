@@ -427,3 +427,6 @@ h1,h2,h4,.q,.amt,.huge,.shown,.mc-amt,.ftile b,.hubcard strong,.stats b,.big,.b1
 .tl.setup .tl-dot{background:var(--soft);color:var(--pri)}
 code.token{display:block;word-break:break-all;background:var(--soft);border-radius:12px;padding:10px 12px;margin:8px 0;font-size:13px}
 .choice.on{border-color:var(--ac,var(--pri));box-shadow:inset 0 0 0 2px var(--ac,var(--pri))}
+.pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px;margin:6px 0 10px}
+.pickrow{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:14px}
+.pickrow small{color:var(--mute);margin-left:2px}

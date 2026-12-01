@@ -7,6 +7,7 @@ import { useAsync, useMe } from '../lib/hooks'
 import type { Req } from '../lib/types'
 import { Cash, ExportData, Funds, Members, Queue, Recon, Settings } from './Admin'
 import { IncomeQueue } from './Income'
+import { YearChange } from './YearChange'
 
 /** 会計のトップ：機能ごとのカードを並べる */
 export function KaikeiHub() {
@@ -28,6 +29,7 @@ export function KaikeiHub() {
     { f: FEATURES.recon, value: book.data !== undefined ? yen(book.data) : undefined, note: '帳簿上の金庫残高' },
     { f: FEATURES.members, value: members.data ? `${members.data.filter((m) => m.active).length}人` : undefined, note: me.isPresident ? '追加・ロールの変更' : '見るだけ' },
     { f: FEATURES.export },
+    { f: FEATURES.year, note: new Date().getMonth() === 3 ? '新年度です。上から順に進めてください' : '年に1回（4月）' , alert: new Date().getMonth() === 3 },
     { f: FEATURES.settings },
   ]
   return (
@@ -85,4 +87,5 @@ export const FundsPage = () => <KaikeiPage f={FEATURES.funds}><Funds /></KaikeiP
 export const ReconPage = () => <KaikeiPage f={FEATURES.recon}><Recon /></KaikeiPage>
 export const MembersPage = () => <KaikeiPage f={FEATURES.members}><Members /></KaikeiPage>
 export const ExportPage = () => <KaikeiPage f={FEATURES.export}><ExportData /></KaikeiPage>
+export const YearPage = () => <KaikeiPage f={FEATURES.year}><YearChange /></KaikeiPage>
 export const SettingsPage = () => <KaikeiPage f={FEATURES.settings}><Settings /></KaikeiPage>

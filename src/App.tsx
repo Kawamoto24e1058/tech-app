@@ -20,7 +20,7 @@ const Handover = lazy(() => import('./pages/Handover'))
 const Settle = lazy(() => import('./pages/Settle'))
 const CollectionDetail = lazy(() => import('./pages/Collections').then((m) => ({ default: m.CollectionDetail })))
 const CollectPage = lazy(() => import('./pages/Collections').then((m) => ({ default: m.CollectPage })))
-const kaikei = (name: 'KaikeiHub' | 'ApprovalsPage' | 'FundsPage' | 'ReconPage' | 'MembersPage' | 'ExportPage' | 'SettingsPage') =>
+const kaikei = (name: 'KaikeiHub' | 'ApprovalsPage' | 'FundsPage' | 'ReconPage' | 'MembersPage' | 'ExportPage' | 'SettingsPage' | 'YearPage') =>
   lazy(() => import('./pages/Kaikei').then((m) => ({ default: m[name] })))
 const KaikeiHub = kaikei('KaikeiHub')
 const ApprovalsPage = kaikei('ApprovalsPage')
@@ -29,6 +29,7 @@ const ReconPage = kaikei('ReconPage')
 const MembersPage = kaikei('MembersPage')
 const ExportPage = kaikei('ExportPage')
 const SettingsPage = kaikei('SettingsPage')
+const YearPage = kaikei('YearPage')
 
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
@@ -96,6 +97,7 @@ export default function App() {
             <Route path="/kaikei/members" element={<MembersPage />} />
             <Route path="/kaikei/export" element={<ExportPage />} />
             <Route path="/kaikei/settings" element={<SettingsPage />} />
+            <Route path="/kaikei/year" element={<YearPage />} />
             <Route path="*" element={<Home />} />
           </Routes>
           </Suspense>

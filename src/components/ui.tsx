@@ -60,13 +60,14 @@ export const FEATURES: Record<string, Feature> = {
   recon: { to: '/kaikei/recon', label: '金庫の照合', icon: 'recon', accent: 'teal', desc: '帳簿と金庫の現金を月に1回合わせる', officer: true },
   members: { to: '/kaikei/members', label: '名簿', icon: 'members', accent: 'teal', desc: '部員の登録とロール', officer: true },
   export: { to: '/kaikei/export', label: '書き出し', icon: 'export', accent: 'teal', desc: 'CSVで記録を保存・報告', officer: true },
+  year: { to: '/kaikei/year', label: '年度の切り替え', icon: 'clock', accent: 'teal', desc: '4月にやること（回生・OB・権限・繰越・部費）', officer: true },
   settings: { to: '/kaikei/settings', label: '設定', icon: 'settings', accent: 'teal', desc: '期限や取り消しできる時間', officer: true },
 }
 
 export function TabBar() {
   const me = useMe()
   const main = [FEATURES.home, FEATURES.requests, FEATURES.collect, FEATURES.loans]
-  const kaikei = [FEATURES.approvals, FEATURES.funds, FEATURES.recon, FEATURES.members, FEATURES.export, FEATURES.settings]
+  const kaikei = [FEATURES.approvals, FEATURES.funds, FEATURES.recon, FEATURES.members, FEATURES.export, FEATURES.year, FEATURES.settings]
   const link = (f: Feature, cls = '') => (
     <NavLink key={f.to + cls} to={f.to} end={f.to === '/' || f.to === '/kaikei'} className={({ isActive }) => `${cls} a-${f.accent} ${isActive ? 'active' : ''}`}>
       <Icon name={f.icon} /><span>{f.label}</span>
