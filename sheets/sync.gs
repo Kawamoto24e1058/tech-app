@@ -51,9 +51,15 @@ function onEdit(e) {
   }
 }
 
+/** シートの画面があればダイアログを出す。Apps Script の画面から実行したときは使えないので null */
+function ui_() {
+  try { return SpreadsheetApp.getUi(); } catch (e) { return null; }
+}
+
 function setup() {
-  var ui = SpreadsheetApp.getUi();
+  var ui = ui_();
   if (!token_()) {
+    if (!ui) throw new Error('スクリプトに鍵が入っていません。アプリで「スクリプトをコピー」し直して貼り替えてください');
     var res = ui.prompt('同期の鍵', 'アプリの「会計」→「設定」→「スプレッドシート連携」で発行した鍵を貼ってください。', ui.ButtonSet.OK_CANCEL);
     if (res.getSelectedButton() !== ui.Button.OK || !res.getResponseText().trim()) return;
     PropertiesService.getScriptProperties().setProperty('SYNC_TOKEN', res.getResponseText().trim());
@@ -63,7 +69,9 @@ function setup() {
   });
   ScriptApp.newTrigger('syncNow').timeBased().everyMinutes(15).create();
   syncNow();
-  ui.alert('設定しました。これから15分ごとに自動で同期します。');
+  var msg = '設定しました。これから15分ごとに自動で同期します。';
+  console.log(msg);
+  if (ui) ui.alert(msg);
 }
 
 function syncNow() {
@@ -135,7 +143,13 @@ function syncNow() {
       }
       sh.getRange(at.r, cols.fee).setValue(m.fee || '');
     });
-    SpreadsheetApp.getActive().toast('追加 ' + body.added + '・更新 ' + body.updated + '・読み飛ばし ' + body.skipped, 'アプリと同期しました', 5);
+    var done = '追加 ' + body.added + '・更新 ' + body.updated + '・読み飛ばし ' + body.skipped;
+    console.log('アプリと同期しました：' + done);
+    SpreadsheetApp.getActive().toast(done, 'アプリと同期しました', 5);
+  } catch (err) {
+    console.error(err.message);
+    try { SpreadsheetApp.getActive().toast(err.message, '同期できませんでした', 15); } catch (e) { /* 画面がないときは記録だけ */ }
+    throw err;
   } finally {
     lock.releaseLock();
   }
