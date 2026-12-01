@@ -531,3 +531,12 @@ code.token{display:block;word-break:break-all;background:var(--soft);border-radi
 .kopt span{font-size:12px;color:var(--mute);line-height:1.4}
 .kopt.on{border-color:var(--pri);background:var(--soft)}
 .kopt.on b{color:var(--pri)}
+
+/* 画面が落ちたときの受け皿 */
+.crash{max-width:520px;margin:0 auto;text-align:center;padding-top:48px}
+.crash-ic{width:64px;height:64px;margin:0 auto 16px;border-radius:50%;display:grid;place-items:center;font:700 32px var(--round);background:color-mix(in srgb,var(--warn) 14%,var(--card));color:var(--warn)}
+.crash h1{font-size:22px;margin:0 0 8px}
+.crash .big{margin-top:20px}
+.crash-home{display:block;margin-top:10px;line-height:46px;text-decoration:none}
+.crash-detail{margin-top:24px;text-align:left}
+.crash-detail pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0}

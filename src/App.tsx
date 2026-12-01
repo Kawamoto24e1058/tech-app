@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import type { Session } from '@supabase/supabase-js'
 import { ToastProvider, Loading } from './components/ui'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { rpc } from './lib/api'
 import { MeContext, type MeCtx } from './lib/hooks'
 import { configured, supabase } from './lib/supabase'
@@ -35,6 +36,7 @@ export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [me, setMe] = useState<Me | null | undefined>(undefined)
   const [error, setError] = useState('')
+  const { pathname } = useLocation()
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
@@ -73,6 +75,7 @@ export default function App() {
     <MeContext.Provider value={ctx}>
       <ToastProvider>
         <div className="shell">
+          <ErrorBoundary resetKey={pathname}>
           <Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/" element={<Home />} />
@@ -101,6 +104,7 @@ export default function App() {
             <Route path="*" element={<Home />} />
           </Routes>
           </Suspense>
+          </ErrorBoundary>
         </div>
       </ToastProvider>
     </MeContext.Provider>

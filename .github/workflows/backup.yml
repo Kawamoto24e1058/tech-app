@@ -1,0 +1,49 @@
+# 週1回、データベースを書き出して暗号化し、GitHub に90日間保存する。
+# 準備（最初の1回だけ）：docs/backup.md の「はじめに1回だけ」
+#   リポジトリの Settings → Secrets and variables → Actions に次の2つを登録する
+#     BACKUP_DB_URL     … 読み取り専用ロール backup_reader で接続する URL
+#     BACKUP_PASSPHRASE … 暗号化の合言葉（なくすとバックアップを開けない。部の引き継ぎ資料に残す）
+# リポジトリは公開なので、保存するファイルは必ず暗号化し、ログには件数しか出さない。
+name: Weekly backup
+
+on:
+  schedule:
+    - cron: '41 18 * * 6' # 毎週日曜 3:41（日本時間）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: PostgreSQL 17 の道具を入れる（本番と同じ版）
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17 >/dev/null
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: 書き出して暗号化する
+        id: dump
+        env:
+          BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          PG_BIN: /usr/lib/postgresql/17/bin
+        run: bash scripts/backup.sh
+
+      - name: 保存する（90日）
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.dump.outputs.name }}
+          path: ${{ steps.dump.outputs.name }}.tar.gz.gpg
+          retention-days: 90
+          if-no-files-found: error
+          compression-level: 0

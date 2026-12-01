@@ -1,0 +1,46 @@
+# push のたびに自動で確かめる：型チェック＋ビルド、画面の部品のテスト、データベースのテスト。
+# どれかが失敗すると GitHub の画面に ✕ が付き、push した人にメールが届く。
+# 本番（Vercel）への反映は止まらないので、✕ が付いたら早めに直すか、前の版に戻す。
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: 型チェック・ビルド・部品のテスト
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: 部品のテスト
+        run: npm test
+      - name: 型チェックとビルド
+        run: npm run build
+
+  db:
+    name: データベースのテスト
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: PostgreSQL 17 を入れる（本番と同じ版）
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-17 >/dev/null
+      - name: マイグレーションとテスト
+        run: PGBIN=/usr/lib/postgresql/17/bin bash scripts/test-db.sh

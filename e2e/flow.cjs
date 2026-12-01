@@ -239,5 +239,17 @@ const shot = (p, n) => p.screenshot({ path: `${OUT}/${n}.png` })
   // 年度の切り替え
   await P.goto(BASE + '/kaikei/year'); await P.getByRole('button', { name: '回生を付け直す' }).click(); await P.getByText(/人の回生を付け直しました|回生はすでに最新です/).waitFor()
   await shot(P, '22-year-change'); log('年度の切り替え：回生を学籍番号から付け直す')
+
+  // 画面が落ちたときの受け皿
+  const X = await as(browser, 'treas'); let loads = 0; X.on('load', () => loads++)
+  await X.route('**/src/pages/Kaikei.tsx*', (rt) => rt.abort())
+  await X.goto(BASE + '/kaikei'); await X.getByText('アプリが新しくなりました').waitFor({ timeout: 20000 })
+  if (loads !== 2) throw new Error(`更新直後の自動読み込み直しが ${loads - 1} 回（1回のはず）`)
+  await X.unroute('**/src/pages/Kaikei.tsx*')
+  await X.route('**/rest/v1/fund_balances*', (rt) => rt.fulfill({ status: 200, contentType: 'application/json', body: '{"oops":1}' }))
+  await X.goto(BASE + '/kaikei/funds'); await X.getByText('画面を表示できませんでした').waitFor(); await shot(X, '23-crash')
+  await X.unroute('**/rest/v1/fund_balances*')
+  await X.getByRole('link', { name: 'ホームに戻る' }).click(); await X.locator('.hello').waitFor()
+  log('画面が落ちても「読み込み直す・ホームに戻る」が出て、ホームに戻れる')
   await browser.close()
 })().catch(async (e) => { console.error('✘', e.message); for (const p of (globalThis.__pages ?? [])) await p.screenshot({ path: OUT + '/zz-fail-' + Math.random().toString(36).slice(2, 6) + '.png' }).catch(() => {}); process.exit(1) })
