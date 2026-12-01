@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
-import { ActionMenu, ErrorBox, Loading, ReasonAction, useToast } from '../components/ui'
+import { ActionMenu, ErrorBox, FormCard, Loading, ReasonAction, useToast } from '../components/ui'
 import { api, rpc } from '../lib/api'
 import { daysAgo, daysUntil, given, md, settlementOf, STATUS_LABEL, toNum, todayISO, yen } from '../lib/format'
 import { downloadCsv, toCsv } from '../lib/csv'
@@ -8,7 +8,7 @@ import { parseMemberLines } from '../lib/members'
 import { useAsync, useMe } from '../lib/hooks'
 import sheetScript from '../../sheets/sync.gs?raw'
 import { copyText } from '../lib/notice'
-import type { FundBalance, LedgerKind, MemberStatus, Req, Role } from '../lib/types'
+import type { FundBalance, LedgerKind, MemberRow, MemberStatus, Req, Role } from '../lib/types'
 
 
 /** 旧URL（/admin?tab=...）を新しいページへ案内する */
@@ -238,28 +238,39 @@ export function Recon() {
   if (book.error) return <ErrorBox message={book.error} onRetry={book.reload} />
   if (book.data === undefined) return <Loading />
   const diff = actual ? toNum(actual) - book.data : null
+  const last = (hist.data ?? [])[0]
   return (
     <>
-      <p className="mute" style={{ marginTop: 14 }}>帳簿上の金庫残高</p>
-      <p className="amt">{yen(book.data)}</p>
+      <section className="moneycard" style={{ marginTop: 12 }}>
+        <span className="mc-kind">帳簿上の金庫の現金（アプリの記録から計算）</span>
+        <p className="mc-amt">{yen(book.data)}</p>
+        <span className="mc-kind">{last ? `前回の照合：${md(last.created_at)}（${last.actual_amount - last.book_amount === 0 ? '差額なし' : '差額あり'}）` : 'まだ照合したことがありません'}</span>
+      </section>
       {me.canApprove && (
-        <>
-          <label className="fld"><span>金庫の実際の額</span><input inputMode="numeric" value={actual} onChange={(e) => setActual(e.target.value)} placeholder="数えた金額" /></label>
-          {diff !== null && <p className="note" style={{ color: diff ? 'var(--warn)' : 'var(--ok)' }}>{diff === 0 ? '差額はありません' : `差額 ${diff > 0 ? '+' : '−'}${yen(Math.abs(diff))}（${diff > 0 ? '金庫が多い' : '金庫が少ない'}）`}</p>}
+        <FormCard n={1} title="金庫の現金を数えて入れる" hint="月に1回。お札と小銭を数え、合計を入れてください">
+          <label className="fld"><span>数えた金額（円）</span><input inputMode="numeric" value={actual} onChange={(e) => setActual(e.target.value)} placeholder="例：190330" /></label>
+          {diff !== null && (
+            <div className={`syncstate ${diff === 0 ? 'ok' : 'warn'}`}>
+              <b>{diff === 0 ? '✓ 帳簿と合っています' : `差額 ${diff > 0 ? '+' : '−'}${yen(Math.abs(diff))}（${diff > 0 ? '金庫の方が多い' : '金庫の方が少ない'}）`}</b>
+              {diff !== 0 && <small>記録したあと、「残高・入金」の台帳で原因を探してください。見つからないときは「調整を記録する」で直します。</small>}
+            </div>
+          )}
           <button className="big" disabled={!actual} onClick={async () => {
             try { await rpc('record_reconciliation', { p_actual: toNum(actual) }); toast('照合を記録しました'); setActual(''); hist.reload() } catch (e) { toast((e as Error).message) }
           }}>照合を記録する</button>
-        </>
+        </FormCard>
       )}
-      {(hist.data ?? []).length > 0 && <h3>これまでの照合</h3>}
-      {(hist.data ?? []).map((h) => {
-        const d = h.actual_amount - h.book_amount
-        return <div className="lr" key={h.id}><span>{md(h.created_at)}</span><span>帳簿 {yen(h.book_amount)}</span><b style={{ color: d ? 'var(--warn)' : undefined }}>{d === 0 ? '差額なし' : `${d > 0 ? '+' : '−'}${yen(Math.abs(d))}`}</b></div>
-      })}
+      {(hist.data ?? []).length > 0 && (
+        <FormCard title="これまでの照合">
+          {(hist.data ?? []).map((h) => {
+            const d = h.actual_amount - h.book_amount
+            return <div className="lr" key={h.id}><span>{md(h.created_at)}</span><span>帳簿 {yen(h.book_amount)}</span><b style={{ color: d ? 'var(--warn)' : undefined }}>{d === 0 ? '差額なし' : `${d > 0 ? '+' : '−'}${yen(Math.abs(d))}`}</b></div>
+          })}
+        </FormCard>
+      )}
     </>
   )
 }
-
 
 export function ExportData() {
   const toast = useToast()
@@ -337,7 +348,7 @@ export function Members() {
   const toast = useToast()
   const list = useAsync(() => api.members(), [])
   const [nm, setNm] = useState({ name: '', email: '', grade: '' })
-  const [edit, setEdit] = useState<{ id: string; name: string; grade: string; student_id: string; titles: string } | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
   const [tab, setTab] = useState<MemberStatus>('現役')
   const [bulk, setBulk] = useState('')
   const [mq, setMq] = useState('')
@@ -346,9 +357,11 @@ export function Members() {
   const save = async (fn: () => Promise<unknown>, msg: string) => {
     try { await fn(); toast(msg); list.reload() } catch (e) { toast((e as Error).message) }
   }
+  const k = mq.replace(/\s/g, '').toLowerCase()
+  const shown = list.data.filter((m) => (k ? (m.name + m.email + (m.student_id ?? '')).replace(/\s/g, '').toLowerCase().includes(k) : m.status === tab))
   return (
     <>
-      {!me.isPresident && <p className="note">名簿とロールの変更は部長だけができます。</p>}
+      {!me.isPresident && <p className="note">名簿と権限の変更は部長だけができます。</p>}
       {me.isPresident && (() => {
         const parsed = parseMemberLines(bulk, list.data!.map((m) => m.email))
         return (
@@ -388,55 +401,85 @@ export function Members() {
       })()}
       <h3>部員の一覧</h3>
       <div className="seg">
-        {(['現役', '引退', '退部'] as const).map((s) => (
-          <button key={s} className={tab === s ? 'on' : ''} onClick={() => setTab(s)}>{MEMBER_STATUS[s]} {list.data!.filter((m) => m.status === s).length}</button>
+        {(['現役', '引退', '退部'] as const).map((st) => (
+          <button key={st} className={tab === st ? 'on' : ''} onClick={() => { setTab(st); setOpenId(null) }}>{MEMBER_STATUS[st]} {list.data!.filter((m) => m.status === st).length}</button>
         ))}
       </div>
-      {list.data.length > 8 && <label className="fld" style={{ marginTop: 0 }}><span>名前・メール・学籍番号で探す</span>
+      {list.data.length > 8 && <label className="fld search"><span>名前・メール・学籍番号で探す</span>
         <input value={mq} onChange={(e) => setMq(e.target.value)} placeholder="例：山田、25j" /></label>}
-      {list.data.filter((m) => m.status === tab || mq.trim()).filter((m) => { const k = mq.replace(/\s/g, '').toLowerCase(); return !k || (m.name + m.email + (m.student_id ?? '')).replace(/\s/g, '').toLowerCase().includes(k) }).map((m) => (
-        <div className="mrow" key={m.id} style={m.status === '退部' ? { opacity: 0.55 } : undefined}>
-          {edit?.id === m.id ? (
-            <div style={{ gridColumn: '1/-1' }}>
-              <label className="fld" style={{ marginTop: 0 }}><span>名前</span><input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
-              <div className="two">
-                <label className="fld"><span>学年（任意）</span><input value={edit.grade} onChange={(e) => setEdit({ ...edit, grade: e.target.value })} placeholder="例：2回生" /></label>
-                <label className="fld"><span>学籍番号</span><input value={edit.student_id} onChange={(e) => setEdit({ ...edit, student_id: e.target.value })} placeholder="例：25J1151" /></label>
-              </div>
-              <label className="fld"><span>役職（「、」で区切る）</span><input value={edit.titles} onChange={(e) => setEdit({ ...edit, titles: e.target.value })} placeholder="例：副部長、渉外" /></label>
-              <div className="two" style={{ marginTop: 8 }}>
-                <button className="ghost" onClick={() => setEdit(null)}>やめる</button>
-                <button className="ghost" disabled={!edit.name.trim()} onClick={() =>
-                  save(() => api.updateMember(m.id, { name: edit.name.trim(), grade: edit.grade.trim() || null, student_id: edit.student_id.trim().toUpperCase() || null, titles: edit.titles.split(/[、,，\s]+/).map((t) => t.trim()).filter(Boolean) }).then(() => setEdit(null)), '保存しました')}>保存する</button>
-              </div>
-            </div>
-          ) : (
-            <span><b>{m.name}</b>{m.grade ? `（${m.status === '引退' ? 'OB・' : ''}${m.grade}）` : m.status === '引退' ? '（OB）' : ''}
-              {m.titles.map((t) => <em key={t} className="title-chip">{t}</em>)}
-              {!m.user_id && <small>　未ログイン</small>}
-              {me.isPresident && <button className="lnk" style={{ display: 'inline', padding: '0 0 0 8px' }} onClick={() => setEdit({ id: m.id, name: m.name, grade: m.grade ?? '', student_id: m.student_id ?? '', titles: m.titles.join('、') })}>編集</button>}</span>
-          )}
-          {me.isPresident && m.id !== me.id
-            ? <select className="status-sel" aria-label={`${m.name}の状態`} value={m.status}
-                onChange={(e) => save(() => api.updateMember(m.id, { status: e.target.value as MemberStatus }), `${MEMBER_STATUS[e.target.value as MemberStatus]}にしました`)}>
-                {(['現役', '引退', '退部'] as const).map((s) => <option key={s} value={s}>{MEMBER_STATUS[s]}</option>)}
-              </select>
-            : <span />}
-          <small style={{ gridColumn: '1/-1' }}>{m.email}{m.student_id && !m.email.toLowerCase().startsWith(m.student_id.toLowerCase()) ? `・${m.student_id}` : ''}</small>
-          <div className="roles">
-            {(Object.keys(ROLE_LABEL) as Role[]).map((role) => (
-              <label key={role}>
-                <input type="checkbox" checked={m.roles.includes(role)} disabled={!me.isPresident || (m.id === me.id && role === 'president')}
-                  onChange={(e) => save(() => api.updateMember(m.id, { roles: e.target.checked ? [...m.roles, role] : m.roles.filter((x) => x !== role) }), 'ロールを変更しました')} />
-                {ROLE_LABEL[role]}
-              </label>
-            ))}
+      <div className="mlist">
+        {shown.map((m) => (
+          <div key={m.id} className={`mitem ${openId === m.id ? 'open' : ''} ${m.status === '退部' ? 'gone' : ''}`}>
+            <button className="mhead" aria-expanded={openId === m.id} onClick={() => setOpenId(openId === m.id ? null : m.id)}>
+              <span className="mav" aria-hidden="true">{m.name.trim().slice(0, 1)}</span>
+              <span className="mtxt">
+                <b>{m.name}</b>
+                <small>{[m.status === '引退' ? 'OB' : null, m.grade, ...m.titles].filter(Boolean).join('・') || m.email}{!m.user_id ? '・未ログイン' : ''}</small>
+              </span>
+              {m.roles.length > 0 && <span className="mroles">{(['president', 'treasurer', 'officer'] as Role[]).filter((r) => m.roles.includes(r)).slice(0, 1).map((r) => <em key={r}>{ROLE_LABEL[r]}</em>)}</span>}
+              <span className="am-chev" aria-hidden="true">›</span>
+            </button>
+            {openId === m.id && <MemberEditor m={m} canEdit={me.isPresident} isMe={m.id === me.id} save={save} />}
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
+      {shown.length === 0 && <p className="empty">該当する人はいません</p>}
     </>
   )
 }
+
+const ROLE_HELP: Record<Role, string> = {
+  officer: '会計のページを見られる。集金を作り、受け取りを記録できる',
+  treasurer: '申請の承認・現金渡し・精算・入金ができる',
+  president: '名簿と権限を変えられる。会計担当がいないときは代わりに承認できる',
+}
+
+/** 名簿の1人分：基本情報・状態・アプリの権限 */
+function MemberEditor({ m, canEdit, isMe, save }: { m: MemberRow; canEdit: boolean; isMe: boolean; save: (fn: () => Promise<unknown>, msg: string) => Promise<void> }) {
+  const [f, setF] = useState({ name: m.name, grade: m.grade ?? '', sid: m.student_id ?? '', titles: m.titles.join('、') })
+  const dirty = f.name !== m.name || f.grade !== (m.grade ?? '') || f.sid !== (m.student_id ?? '') || f.titles !== m.titles.join('、')
+  return (
+    <div className="medit">
+      <p className="note" style={{ margin: '0 0 4px' }}>{m.email}{m.student_id ? `・学籍番号 ${m.student_id}` : ''}・{m.user_id ? 'ログイン済み' : 'まだログインしていません'}</p>
+      <FormCard title="基本情報" hint="スプレッドシートと同期している場合、名前はシートの内容で上書きされます">
+        <label className="fld"><span>名前</span><input value={f.name} disabled={!canEdit} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+        <div className="two">
+          <label className="fld"><span>学年</span><input value={f.grade} disabled={!canEdit} onChange={(e) => setF({ ...f, grade: e.target.value })} placeholder="例：2回生" /></label>
+          <label className="fld"><span>学籍番号</span><input value={f.sid} disabled={!canEdit} onChange={(e) => setF({ ...f, sid: e.target.value })} placeholder="例：25J1151" /></label>
+        </div>
+        <label className="fld"><span>役職（「、」で区切る）</span><input value={f.titles} disabled={!canEdit} onChange={(e) => setF({ ...f, titles: e.target.value })} placeholder="例：副部長、渉外" /></label>
+        {canEdit && <button className="big" disabled={!dirty || !f.name.trim()} onClick={() =>
+          save(() => api.updateMember(m.id, { name: f.name.trim(), grade: f.grade.trim() || null, student_id: f.sid.trim().toUpperCase() || null, titles: f.titles.split(/[、,，\s]+/).map((t) => t.trim()).filter(Boolean) }), '保存しました')}>
+          {dirty ? '基本情報を保存する' : '変更はありません'}</button>}
+      </FormCard>
+      <FormCard title="状態" hint="押すとすぐに変わります">
+        <div className="seg" style={{ marginTop: 8 }}>
+          {(['現役', '引退', '退部'] as const).map((st) => (
+            <button key={st} className={m.status === st ? 'on' : ''} disabled={!canEdit || isMe || m.status === st}
+              onClick={() => save(() => api.updateMember(m.id, { status: st }), `${MEMBER_STATUS[st]}にしました`)}>{MEMBER_STATUS[st]}</button>
+          ))}
+        </div>
+        <p className="note">{m.status === '現役' ? '部費の対象です。' : m.status === '引退' ? 'OBです。ログインはできますが、部費の対象外です。' : 'ログインできません。過去の記録は残ります。'}{isMe ? '（自分の状態は変えられません）' : ''}</p>
+      </FormCard>
+      <FormCard title="アプリの権限" hint="役職名とは別です。必要な人にだけ付けてください">
+        {(['officer', 'treasurer', 'president'] as Role[]).map((role) => (
+          <label key={role} className="opt">
+            <input type="checkbox" checked={m.roles.includes(role)} disabled={!canEdit || (isMe && role === 'president')}
+              onChange={(e) => save(() => api.updateMember(m.id, { roles: e.target.checked ? [...m.roles, role] : m.roles.filter((x) => x !== role) }), '権限を変更しました')} />
+            <span><b>{ROLE_LABEL[role]}</b><small>{ROLE_HELP[role]}</small></span>
+          </label>
+        ))}
+      </FormCard>
+    </div>
+  )
+}
+
+const RULES: { k: string; label: string; unit: string; help: string }[] = [
+  { k: 'receipt_due_days', label: '領収書の提出期限', unit: '日', help: '補助申請で現金を受け取ってから、領収書を出すまでの日数' },
+  { k: 'undo_minutes', label: '承認を取り消せる時間', unit: '分', help: '承認を押したあと、すぐ取り消せる時間（それ以降は理由つきで取り消し）' },
+  { k: 'handover_code_seconds', label: '受け渡しコードの有効時間', unit: '秒', help: '現金を渡すときのQR・6桁コードが切り替わるまでの時間' },
+  { k: 'stale_days', label: '承認待ちを知らせるまでの日数', unit: '日', help: 'この日数を過ぎた申請は、ホームや通知で目立たせます' },
+]
 
 export function Settings() {
   const me = useMe()
@@ -445,19 +488,21 @@ export function Settings() {
   return (
     <>
       {settings.error && <ErrorBox message={settings.error} onRetry={settings.reload} />}
-      {!settings.data ? <Loading /> : (
-        <div className="panel">
-          {([['receipt_due_days', '領収書の提出期限（現金を受け取ってから・日）'], ['undo_minutes', '承認を取り消せる時間（分）'], ['handover_code_seconds', '受け渡しコードの有効時間（秒）'], ['stale_days', '承認待ちを通知するまでの日数']] as const).map(([k, label]) => (
-            <label className="fld" key={k}><span>{label}</span>
+      <FormCard n={1} title="申請と精算のルール" hint={me.canApprove ? '入力欄から離れると自動で保存されます' : '変更は会計担当と部長だけができます'}>
+        {!settings.data ? <Loading /> : RULES.map(({ k, label, unit, help }) => (
+          <label className="fld rule" key={k}><span>{label}</span>
+            <div className="unit-in">
               <input inputMode="numeric" defaultValue={settings.data![k]} disabled={!me.canApprove}
                 onBlur={async (e) => {
                   const v = toNum(e.target.value)
-                  if (v > 0 && v !== settings.data![k]) { try { await api.saveSetting(k, v); toast('保存しました'); settings.reload() } catch (err) { toast((err as Error).message) } }
-                }} /></label>
-          ))}
-        </div>
-      )}
-      {!me.canApprove && <p className="note">設定の変更は会計担当と部長だけができます。</p>}
+                  if (v > 0 && v !== settings.data![k]) { try { await api.saveSetting(k, v); toast(`${label}を${v}${unit}にしました`); settings.reload() } catch (err) { toast((err as Error).message) } }
+                }} />
+              <em>{unit}</em>
+            </div>
+            <small className="help">{help}</small>
+          </label>
+        ))}
+      </FormCard>
       <SheetSync />
     </>
   )
@@ -493,10 +538,13 @@ function SheetSync() {
   const s = status.data
   const when = (v: string | null | undefined) => (v ? new Date(v).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : null)
   return (
-    <section className="panel" style={{ marginTop: 20 }}>
-      <h3 style={{ marginTop: 0 }}>スプレッドシート連携</h3>
-      <p className="note" style={{ marginTop: 0 }}>「テック管理」の「部員計算」シートと15分ごとに自動で同期します。元のシートで書き換えるのは「状態」「役職」のセルだけで、列や行は足しません。部費の状況などは新しい「アプリ同期」タブに出ます。電話番号などはアプリに送りません。</p>
-      <p className="note">{s?.last_sync_at ? `✓ 最後の同期：${when(s.last_sync_at)}（${s.last_result ?? ''}）` : s?.issued_at ? 'まだ同期されていません（手順2・3へ）' : 'まだ設定されていません'}</p>
+    <FormCard n={2} title="スプレッドシート連携" hint="「テック管理」の「部員計算」と15分ごとに自動で同期します（名前・状態・役職・部費）">
+      <div className={`syncstate ${s?.last_sync_at ? 'ok' : ''}`}>
+        <b>{s?.last_sync_at ? '✓ 同期しています' : s?.issued_at ? 'まだ同期されていません' : 'まだ設定されていません'}</b>
+        <small>{s?.last_sync_at ? `最後の同期：${when(s.last_sync_at)}（${s.last_result ?? ''}）` : '下の手順で設定してください'}</small>
+      </div>
+      <details className="steps-d" open={!s?.last_sync_at}>
+      <summary>{s?.last_sync_at ? '設置の手順を見る（貼り替えるとき）' : '設置の手順'}</summary>
       <ol className="tl setup">
         <li><span className="tl-dot">1</span><div className="tl-body"><b>スクリプトをコピーする（部長）</b>
           <p className="note">接続先と同期の鍵が入った状態でコピーされます。鍵を貼る作業はありません。</p>
@@ -514,6 +562,8 @@ function SheetSync() {
           <p className="note">Apps Script の画面上の「▷ 実行」の右の欄で「setup」を選び、「▷ 実行」。Googleの確認画面では「詳細」→「安全ではないページに移動」→「許可」。下の実行ログに「アプリと同期しました」と出れば完了です。以後は15分ごとに自動で同期されます。</p></div></li>
       </ol>
       <p className="note">うまくいかないとき：「ファイル」→「変更履歴」で設置前に戻せます。</p>
-    </section>
+      </details>
+      <p className="note">元のシートで書き換えるのは「状態」「役職」のセルだけです。部費の状況は「アプリ同期」タブに出ます。電話番号などはアプリに送りません。</p>
+    </FormCard>
   )
 }

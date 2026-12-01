@@ -486,3 +486,34 @@ code.token{display:block;word-break:break-all;background:var(--soft);border-radi
 @media (min-width:900px){.sumbar{bottom:16px}}
 .fcard .fsub{text-align:left;color:var(--ink)}
 .fcard .fsub .crow{padding-left:0}
+
+/* 名簿 */
+.fld.search{margin-top:0}
+.mlist{background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:var(--shadow);margin-top:8px}
+.mitem+.mitem{border-top:1px solid var(--line)}
+.mitem.gone .mhead{opacity:.6}
+.mhead{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;background:none;border:0;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.mitem.open .mhead{background:var(--soft)}
+.mav{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--soft);color:var(--pri);font-weight:700;font-family:var(--round);flex:none}
+.mitem.open .mav{background:var(--pri);color:#fff}
+.mtxt{flex:1;min-width:0;display:flex;flex-direction:column}
+.mtxt b{font-size:15.5px}
+.mtxt small{color:var(--mute);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mroles em{font-style:normal;font-size:11.5px;font-weight:700;color:#fff;background:var(--pri);border-radius:999px;padding:2px 8px;white-space:nowrap}
+.mitem.open .am-chev{transform:rotate(90deg)}
+.medit{padding:4px 14px 14px;background:var(--soft)}
+.medit .fcard{margin:10px 0 0}
+.seg button:disabled{cursor:default}
+.unit-in{display:flex;align-items:center;gap:8px}
+.unit-in input{flex:1;max-width:160px}
+.unit-in em{font-style:normal;color:var(--mute);font-weight:700}
+.fld.rule .help{display:block;color:var(--mute);font-size:12.5px;margin-top:4px;font-weight:400}
+.syncstate{margin-top:10px;padding:12px 14px;border-radius:14px;background:var(--bg);border:1px solid var(--line)}
+.syncstate.ok{background:color-mix(in srgb,var(--ok) 10%,var(--card));border-color:color-mix(in srgb,var(--ok) 30%,var(--line))}
+.syncstate b{display:block}
+.syncstate.ok b{color:var(--ok)}
+.syncstate small{color:var(--mute);font-size:12.5px}
+.steps-d{margin-top:10px}
+.steps-d summary{font-size:14px}
+.syncstate.warn{background:color-mix(in srgb,var(--warn) 10%,var(--card));border-color:color-mix(in srgb,var(--warn) 30%,var(--line))}
+.syncstate.warn b{color:var(--warn)}
