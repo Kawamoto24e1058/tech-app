@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import QRCode from 'qrcode'
-import { ErrorBox, Header, Loading, ReasonAction, ReceiptPicker, ReceiptThumb, Steps, useToast, type PickedReceipt } from '../components/ui'
+import { ErrorBox, Header, Loading, ReasonAction, ReceiptPicker, ReceiptThumb, Timeline, useToast, type PickedReceipt } from '../components/ui'
 import { api, rpc } from '../lib/api'
-import { daysAgo, given, md, nextLine, settlementOf, toNum, yen } from '../lib/format'
+import { daysAgo, given, md, settlementOf, toNum, yen } from '../lib/format'
 import { useAsync, useMe } from '../lib/hooks'
 import type { Req } from '../lib/types'
 import { uploadReceipt } from '../lib/upload'
@@ -49,38 +49,35 @@ export default function RequestDetail() {
     <>
       <Header title="申請の詳細" />
       <div className="scr flow">
-        <p className="kind">{r.type === 'advance' ? 'これから買う（補助申請）' : 'もう買った（立替精算）'}{!mine && r.applicant ? `・${r.applicant.name}` : ''}</p>
-        <h2 className="item">{r.title}</h2>
-        <p className="amt">{yen(given(r))}</p>
-        <Steps r={r} />
-        {['returned', 'rejected'].includes(r.status) && r.decision_reason
-          ? <div className="dup"><b>{r.status === 'returned' ? '差し戻されました' : '却下されました'}</b><br />理由：{r.decision_reason}</div>
-          : <p className="nx">{nextLine(r)}</p>}
-
-        {mine && r.status === 'approved' && <HandoverCode requestId={r.id} />}
-        {mine && r.status === 'handed' && (
-          <button className="big" disabled={busy} onClick={() => run('confirm_received', { p_id: r.id }, r.type === 'advance' ? '記録しました。買ったら領収書を出してください' : '受け取りを記録しました。精算完了です')}>
-            {yen(given(r))} を受け取りました
-          </button>
+        <section className="moneycard">
+          <span className="mc-kind">{r.type === 'advance' ? 'これから買う（補助申請）' : 'もう買った（立替精算）'}{!mine && r.applicant ? `・${r.applicant.name}` : ''}</span>
+          <h2>{r.title}</h2>
+          <p className="mc-amt">{yen(given(r))}</p>
+        </section>
+        {['returned', 'rejected'].includes(r.status) && r.decision_reason && (
+          <div className="dup"><b>{r.status === 'returned' ? '差し戻されました' : '却下されました'}</b><br />理由：{r.decision_reason}</div>
         )}
-        {mine && r.status === 'received' && <SubmitReceipt r={r} onDone={req.reload} />}
-        {mine && r.status === 'returned' && <Link className="big" to={`/apply?fix=${r.id}`}>直して送る</Link>}
+        <Timeline r={r} view={mine ? 'applicant' : me.canApprove ? 'kaikei' : 'other'}>
+          {mine && r.status === 'approved' && <HandoverCode requestId={r.id} />}
+          {mine && r.status === 'handed' && (
+            <button className="big" disabled={busy} onClick={() => run('confirm_received', { p_id: r.id }, r.type === 'advance' ? '記録しました。買ったら領収書を出してください' : '受け取りを記録しました。精算完了です')}>
+              {yen(given(r))} を受け取りました
+            </button>
+          )}
+          {mine && r.status === 'received' && <SubmitReceipt r={r} onDone={req.reload} />}
+          {mine && r.status === 'returned' && <Link className="big" to={`/apply?fix=${r.id}`}>直して送る</Link>}
+          {me.canApprove && !mine && r.status === 'pending' && <Link className="big" to={`/admin/review/${r.id}`}>確認する</Link>}
+          {me.canApprove && !mine && r.status === 'approved' && <Link className="big" to={`/admin/hand/${r.id}`}>現金を渡す</Link>}
+          {me.canApprove && !mine && r.status === 'receipt_submitted' && <Link className="big" to={`/admin/settle/${r.id}`}>精算する</Link>}
+        </Timeline>
         {mine && r.type === 'reimburse' && r.receipts.length === 0 && ['pending', 'returned'].includes(r.status) && <AttachReceipt r={r} onDone={req.reload} />}
-
-        {me.canApprove && !mine && (
-          <>
-            {r.status === 'pending' && <Link className="big" to={`/admin/review/${r.id}`}>確認する</Link>}
-            {r.status === 'approved' && <Link className="big" to={`/admin/hand/${r.id}`}>現金を渡す</Link>}
-            {r.status === 'receipt_submitted' && <Link className="big" to={`/admin/settle/${r.id}`}>精算する</Link>}
-            {r.status === 'approved' && (
-              <ReasonAction label="承認を取り消す" confirmLabel="承認を取り消す" placeholder="例：金額を確認し直したい"
-                onSubmit={(reason) => run('cancel_approval', { p_id: r.id, p_reason: reason }, '承認を取り消し、理由つきで差し戻しました')} />
-            )}
-            {r.status === 'handed' && (
-              <ReasonAction label="渡した記録を取り消す" confirmLabel="取り消して金庫に戻す" placeholder="例：別の人に渡してしまった"
-                onSubmit={(reason) => run('cancel_handover', { p_id: r.id, p_reason: reason }, '取り消しました。もう一度渡すことができます')} />
-            )}
-          </>
+        {me.canApprove && !mine && r.status === 'approved' && (
+          <ReasonAction label="承認を取り消す" confirmLabel="承認を取り消す" placeholder="例：金額を確認し直したい"
+            onSubmit={(reason) => run('cancel_approval', { p_id: r.id, p_reason: reason }, '承認を取り消し、理由つきで差し戻しました')} />
+        )}
+        {me.canApprove && !mine && r.status === 'handed' && (
+          <ReasonAction label="渡した記録を取り消す" confirmLabel="取り消して金庫に戻す" placeholder="例：別の人に渡してしまった"
+            onSubmit={(reason) => run('cancel_handover', { p_id: r.id, p_reason: reason }, '取り消しました。もう一度渡すことができます')} />
         )}
 
         <div className="chk" style={{ marginTop: 16 }}>

@@ -57,3 +57,20 @@ export function nextLine(r: Req) {
     }
   }
 }
+
+/** 申請がいま「誰の番」で、何をする段階か（画面で札と行動を出すため） */
+export type Turn = { who: 'you' | 'kaikei' | 'done'; action: string }
+export function turnOf(r: Req): Turn {
+  const rest = given(r) - (r.used_amount ?? 0)
+  switch (r.status) {
+    case 'pending': return { who: 'kaikei', action: '会計担当が内容を確認しています' }
+    case 'returned': return { who: 'you', action: '直して、もう一度送る' }
+    case 'approved': return { who: 'you', action: '会計担当にQRを見せて、現金を受け取る' }
+    case 'handed': return { who: 'you', action: '受け取ったら「受け取りました」を押す' }
+    case 'received': return { who: 'you', action: '買ったものの領収書を出す' }
+    case 'receipt_submitted': return rest > 0 ? { who: 'you', action: `余り${yen(rest)}を会計担当に返す` } : { who: 'kaikei', action: '会計担当が精算しています' }
+    case 'settled': return { who: 'done', action: '完了しました' }
+    case 'rejected': return { who: 'done', action: '却下されました' }
+    case 'withdrawn': return { who: 'done', action: '取り下げました' }
+  }
+}

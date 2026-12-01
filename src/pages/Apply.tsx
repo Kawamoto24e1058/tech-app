@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Loading, ReceiptPicker, ReceiptThumb, type PickedReceipt } from '../components/ui'
+import { Icon, Loading, ReceiptPicker, ReceiptThumb, type IconName, type PickedReceipt } from '../components/ui'
 import { api, rpc } from '../lib/api'
 import { md, toNum, todayISO, yen } from '../lib/format'
 import { useAsync, useMe } from '../lib/hooks'
@@ -137,21 +137,25 @@ export default function Apply() {
   const adv = d.type === 'advance'
   const dup = (mine.data ?? []).some((r) => r.id !== fixId && r.status !== 'withdrawn' && r.amount_requested === toNum(d.amount)
     && (r.store ?? '') === d.store.trim() && (r.purchase_date ?? '') === d.date)
-  const option = (label: string, onClick: () => void, sub?: string) => (
-    <button className="choice" onClick={onClick}><b>{label}</b>{sub && <span>{sub}</span>}</button>
+  const option = (label: string, onClick: () => void, sub?: string, icon?: IconName, accent = 'blue') => (
+    <button className={`choice ${icon ? 'ic' : ''} a-${accent}`} onClick={onClick}>
+      {icon && <span className="ptile"><Icon name={icon} /></span>}
+      <span className="choice-t"><b>{label}</b>{sub && <span>{sub}</span>}</span>
+      <span className="chev">›</span>
+    </button>
   )
   let body = null
   let foot = null
   if (step === 1) {
     body = <><p className="q">いつのお金ですか？</p>
-      {option('これから買う', () => { set({ type: 'advance' }); go(2) })}
-      {option('もう買った', () => { set({ type: 'reimburse' }); go(2) })}</>
+      {option('これから買う', () => { set({ type: 'advance' }); go(2) }, '先にお金を受け取る', 'cart')}
+      {option('もう買った', () => { set({ type: 'reimburse' }); go(2) }, '立て替えた分を返してもらう', 'receipt')}</>
   }
   if (step === 2) {
     body = <><p className="q">何のために使いますか？</p>
-      {option('部の活動', () => go(3))}
-      {option('個人の買い物', () => go('personal'))}
-      {option('部員との貸し借り', () => nav('/loans/new', { replace: true }))}</>
+      {option('部の活動', () => go(3), '備品・交通費など', 'collect')}
+      {option('個人の買い物', () => go('personal'), undefined, 'bag', 'amber')}
+      {option('部員との貸し借り', () => nav('/loans/new', { replace: true }), undefined, 'loan', 'amber')}</>
   }
   if (step === 3 && adv) {
     body = <><p className="q">何をいくらで買いますか？</p>
@@ -162,7 +166,7 @@ export default function Apply() {
   }
   if (step === 3 && !adv) {
     body = <><p className="q">領収書を出してください</p>
-      <ReceiptPicker onPicked={onPicked} extra={option('あとで出す', () => { set({ picked: null }); go(4) }, '承認の前に添付してください')} /></>
+      <ReceiptPicker onPicked={onPicked} extra={option('あとで出す', () => { set({ picked: null }); go(4) }, '承認の前に添付してください', 'clock')} /></>
   }
   if (step === 4) {
     const ocr = d.picked?.ocr
@@ -199,7 +203,11 @@ export default function Apply() {
   return (
     <>
       <div className="hd"><button className="bk" onClick={back}>‹ 戻る</button><b>{n}/5</b><button className="bk r" onClick={() => nav('/', { replace: true })}>やめる</button></div>
-      <div className="prog"><i style={{ width: `${n * 20}%` }} /></div>
+      <ol className="stepper" aria-label={`${n}/5`}>
+        {['いつ', '何のため', d.type === 'advance' ? '見積もり' : '領収書', '確認', '送信'].map((l, k) => (
+          <li key={l} className={k + 1 < n ? 'done' : k + 1 === n ? 'now' : ''}><i>{k + 1 < n ? '✓' : k + 1}</i><span>{l}</span></li>
+        ))}
+      </ol>
       <div className="scr flow">{body}{err && <p className="err">{err}</p>}</div>
       {foot && <div className="foot">{foot}</div>}
     </>

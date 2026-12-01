@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { receiptUrl } from '../lib/api'
-import { stepIndex } from '../lib/format'
+import { stepIndex, turnOf, type Turn } from '../lib/format'
 import { useMe } from '../lib/hooks'
 import { readReceipt, type OcrProgress, type OcrResult } from '../lib/ocr'
 import type { Receipt, Req } from '../lib/types'
@@ -30,6 +30,16 @@ export const icons = {
   recon: <><rect x="4" y="4" width="16" height="16" rx="3" /><circle cx="12" cy="12" r="3.5" /><path d="M12 8.5V6M15.5 12H18" /></>,
   members: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6" /></>,
   export: <><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" /><path d="M5 19h14" /></>,
+  cart: <><path d="M3 4h2.2l2.2 10.2a1.5 1.5 0 0 0 1.5 1.2h8.3a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.3" /><circle cx="9.5" cy="19.5" r="1.3" /><circle cx="17" cy="19.5" r="1.3" /></>,
+  receipt: <><path d="M6 3h12v18l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3L6 21z" /><path d="M9 8h6M9 12h6M9 16h3" /></>,
+  bag: <><path d="M5 8h14l-1 12H6z" /><path d="M9 8V6.5a3 3 0 0 1 6 0V8" /></>,
+  camera: <><path d="M4 8h3l1.6-2.5h6.8L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.6" /></>,
+  file: <><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4" /></>,
+  clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  plus: <path d="M12 5v14M5 12h14" />,
+  yen: <path d="M6 4l6 8 6-8M12 12v8M8 13h8M8 16.5h8" />,
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  qr: <><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2" /></>,
   settings: <><circle cx="12" cy="12" r="3" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" /></>,
 }
 export type IconName = keyof typeof icons
@@ -92,21 +102,87 @@ export function PageHead({ f, title, sub, back, right }: { f: Feature; title?: s
   )
 }
 
-export function Steps({ r }: { r: Req }) {
+/** 点と線の進み具合（カード用） */
+export function Steps({ r, light }: { r: Req; light?: boolean }) {
   const { names, i } = stepIndex(r)
   return (
-    <div className="steps">
-      {names.map((n, k) => <i key={n} className={k < i ? 'done' : k === i ? 'now' : ''}>{n}</i>)}
-    </div>
+    <ol className={`dots ${light ? 'light' : ''}`} aria-label={`進み具合：${names[Math.min(i, names.length - 1)]}`}>
+      {names.map((n, k) => (
+        <li key={n} className={k < i ? 'done' : k === i ? 'now' : ''}><i />{n}</li>
+      ))}
+    </ol>
   )
 }
 
-export function Todo({ title, sub, children, tone }: { title: ReactNode; sub?: ReactNode; children?: ReactNode; tone?: 'warn' | 'calm' }) {
+/** 「あなたの番」「会計の番」の札 */
+export type Perspective = 'applicant' | 'kaikei' | 'other'
+export function TurnBadge({ who, view = 'applicant' }: { who: Turn['who']; view?: Perspective }) {
+  if (who === 'done') return <span className="turn done">完了</span>
+  const mineTurn = (who === 'you' && view === 'applicant') || (who === 'kaikei' && view === 'kaikei')
+  const label = mineTurn ? 'あなたの番' : who === 'you' ? '申請者の番' : '会計の番'
+  return <span className={`turn ${mineTurn ? 'you' : 'wait'}`}>{label}</span>
+}
+
+const KAIKEI_ACTION: Partial<Record<Req['status'], string>> = {
+  pending: '内容を確かめて、承認・差し戻しをする',
+  approved: '申請者のQRを読み取って、現金を渡す',
+  handed: '申請者が「受け取りました」を押すのを待っています',
+  receipt_submitted: '領収書と余りを受け取って、精算する',
+}
+
+/** 縦のタイムライン（申請の詳細用）。今の段階に札と、やることを出す */
+export function Timeline({ r, children, view = 'applicant' }: { r: Req; children?: ReactNode; view?: Perspective }) {
+  const { names, i } = stepIndex(r)
+  const turn = turnOf(r)
+  const action = view === 'kaikei' ? (KAIKEI_ACTION[r.status] ?? turn.action) : turn.action
+  const stopped = r.status === 'rejected' || r.status === 'withdrawn'
   return (
-    <section className={`todo ${tone ?? ''}`}>
-      <small>いまやること</small>
+    <ol className="tl">
+      {names.map((n, k) => {
+        const state = stopped ? (k < i ? 'done' : 'off') : k < i ? 'done' : k === i ? 'now' : 'off'
+        return (
+          <li key={n} className={state}>
+            <span className="tl-dot">{state === 'done' ? <Icon name="check" size={16} /> : k + 1}</span>
+            <div className="tl-body">
+              <div className="tl-head"><b>{n}</b>{state === 'now' && <TurnBadge who={turn.who} view={view} />}</div>
+              {state === 'now' && <p>{action}</p>}
+              {state === 'now' && children}
+            </div>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+/** 丸いアイコンの動作ボタン（銀行アプリの「振込」「支払い」のような） */
+export function QuickActions({ items }: { items: { to: string; label: string; icon: IconName; accent: string; badge?: number }[] }) {
+  return (
+    <nav className="qa" aria-label="よく使う操作">
+      {items.map((it) => (
+        <Link key={it.to + it.label} to={it.to} className={`a-${it.accent}`}>
+          <span className="qa-ic"><Icon name={it.icon} size={26} />{it.badge ? <em>{it.badge}</em> : null}</span>
+          <span>{it.label}</span>
+        </Link>
+      ))}
+    </nav>
+  )
+}
+
+/** ホームの「次の一手」カード：やること1つ、ボタン、進み具合 */
+export function Todo({ title, sub, children, tone, icon = 'check', r, eyebrow = 'いまやること', who }: {
+  title: ReactNode; sub?: ReactNode; children?: ReactNode; tone?: 'warn' | 'calm'; icon?: IconName; r?: Req; eyebrow?: string; who?: Turn['who']
+}) {
+  return (
+    <section className={`todo hero ${tone ?? ''}`}>
+      <div className="hero-top">
+        <span className="hero-ic"><Icon name={icon} size={24} /></span>
+        <small>{eyebrow}</small>
+        {who && <TurnBadge who={who} />}
+      </div>
       <h4>{title}</h4>
       {sub && <p>{sub}</p>}
+      {r && <Steps r={r} light={tone !== 'calm'} />}
       {children && <div className="btns">{children}</div>}
     </section>
   )
@@ -162,13 +238,15 @@ export function ReceiptPicker({ onPicked, extra }: { onPicked: (p: PickedReceipt
   }
   return (
     <>
-      <label className="choice">
+      <label className="choice ic a-blue">
         <input type="file" hidden accept="image/*" capture="environment" onChange={(e) => pick(e.target.files?.[0])} />
-        <b>撮影する</b>
+        <span className="ptile"><Icon name="camera" /></span>
+        <span className="choice-t"><b>撮影する</b><span>金額などを自動で読み取ります</span></span><span className="chev">›</span>
       </label>
-      <label className="choice">
+      <label className="choice ic a-blue">
         <input type="file" hidden accept="image/*,application/pdf" onChange={(e) => pick(e.target.files?.[0])} />
-        <b>ファイルから選ぶ</b><span>PDF・画像</span>
+        <span className="ptile"><Icon name="file" /></span>
+        <span className="choice-t"><b>ファイルから選ぶ</b><span>PDF・画像</span></span><span className="chev">›</span>
       </label>
       {extra}
     </>
