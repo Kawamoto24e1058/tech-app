@@ -18,26 +18,77 @@ export function Header({ title, back = -1, right }: { title: string; back?: stri
   )
 }
 
-const icons = {
+/** 機能ごとのアイコン（線で描く。色は currentColor） */
+export const icons = {
   home: <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />,
-  hist: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 3" /></>,
+  request: <><path d="M6 3h9l4 4v14H6z" /><path d="M14 3v5h5M9 12h6M9 16h4" /></>,
+  collect: <><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19c.6-3 2.8-4.8 5.5-4.8s4.9 1.8 5.5 4.8" /><circle cx="17.5" cy="10" r="2.6" /><path d="M16 14.6c2.5-.2 4.3 1.3 4.8 4" /></>,
   loan: <path d="M4 8h14l-3-3M20 16H6l3 3" />,
-  admin: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M8 14h4" /></>,
+  kaikei: <><path d="M3 9l9-5 9 5" /><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18" /></>,
+  approve: <><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.7 2.7L16 9.8" /></>,
+  funds: <><rect x="3" y="6" width="18" height="13" rx="2.5" /><path d="M3 10h18" /><circle cx="16.5" cy="14.5" r="1.4" /></>,
+  recon: <><rect x="4" y="4" width="16" height="16" rx="3" /><circle cx="12" cy="12" r="3.5" /><path d="M12 8.5V6M15.5 12H18" /></>,
+  members: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6" /></>,
+  export: <><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" /><path d="M5 19h14" /></>,
+  settings: <><circle cx="12" cy="12" r="3" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" /></>,
 }
+export type IconName = keyof typeof icons
+export const Icon = ({ name, size = 24 }: { name: IconName; size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icons[name]}</svg>
+)
+
+/** 機能の一覧。色（accent）で機能を見分けられるようにする */
+export type Feature = { to: string; label: string; icon: IconName; accent: string; desc: string; officer?: boolean; approver?: boolean }
+export const FEATURES: Record<string, Feature> = {
+  home: { to: '/', label: 'ホーム', icon: 'home', accent: 'blue', desc: 'いまやることと、申請の入口' },
+  requests: { to: '/requests', label: '申請', icon: 'request', accent: 'blue', desc: '部のお金を使う申請と、その進み具合' },
+  collect: { to: '/collect', label: '集金', icon: 'collect', accent: 'green', desc: '打ち上げや合宿などの参加費' },
+  loans: { to: '/loans', label: '貸し借り', icon: 'loan', accent: 'amber', desc: '部員どうしで立て替えたお金の記録' },
+  kaikei: { to: '/kaikei', label: '会計', icon: 'kaikei', accent: 'teal', desc: '幹部向けの会計の機能', officer: true },
+  approvals: { to: '/kaikei/approvals', label: '承認・精算', icon: 'approve', accent: 'teal', desc: '申請の承認、現金渡し、精算', officer: true },
+  funds: { to: '/kaikei/funds', label: '残高・入金', icon: 'funds', accent: 'teal', desc: '資金ごとの残高、入金、繰越', officer: true },
+  recon: { to: '/kaikei/recon', label: '金庫の照合', icon: 'recon', accent: 'teal', desc: '帳簿と金庫の現金を月に1回合わせる', officer: true },
+  members: { to: '/kaikei/members', label: '名簿', icon: 'members', accent: 'teal', desc: '部員の登録とロール', officer: true },
+  export: { to: '/kaikei/export', label: '書き出し', icon: 'export', accent: 'teal', desc: 'CSVで記録を保存・報告', officer: true },
+  settings: { to: '/kaikei/settings', label: '設定', icon: 'settings', accent: 'teal', desc: '期限や取り消しできる時間', officer: true },
+}
+
 export function TabBar() {
   const me = useMe()
-  const tabs: [string, string, keyof typeof icons][] = [['/', 'ホーム', 'home'], ['/history', '履歴', 'hist'], ['/loans', '貸し借り', 'loan']]
-  if (me.isOfficer) tabs.push(['/admin', '管理', 'admin'])
+  const main = [FEATURES.home, FEATURES.requests, FEATURES.collect, FEATURES.loans]
+  const kaikei = [FEATURES.approvals, FEATURES.funds, FEATURES.recon, FEATURES.members, FEATURES.export, FEATURES.settings]
+  const link = (f: Feature, cls = '') => (
+    <NavLink key={f.to + cls} to={f.to} end={f.to === '/' || f.to === '/kaikei'} className={({ isActive }) => `${cls} a-${f.accent} ${isActive ? 'active' : ''}`}>
+      <Icon name={f.icon} /><span>{f.label}</span>
+    </NavLink>
+  )
   return (
     <nav className="tabs">
       <span className="brand"><img src="/icon.svg" alt="" />テック部 会計</span>
-      {tabs.map(([to, label, ic]) => (
-        <NavLink key={to} to={to} end={to === '/'}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{icons[ic]}</svg>
-          <span>{label}</span>
-        </NavLink>
-      ))}
+      <span className="group">みんな</span>
+      {main.map((f) => link(f))}
+      {me.isOfficer && link(FEATURES.kaikei, 'mob-only')}
+      {me.isOfficer && <NavLink to="/kaikei" end className="group desk-only">会計（幹部）</NavLink>}
+      {me.isOfficer && kaikei.map((f) => link(f, 'desk-only'))}
     </nav>
+  )
+}
+
+/** ページの見出し：機能のアイコンと色、何ができるページかを1行で */
+export function PageHead({ f, title, sub, back, right }: { f: Feature; title?: string; sub?: string; back?: string; right?: ReactNode }) {
+  const nav = useNavigate()
+  return (
+    <header className={`phead a-${f.accent}`}>
+      {back && <button className="bk" style={{ padding: '0 0 10px' }} onClick={() => nav(back)}>‹ {f.officer && back === '/kaikei' ? '会計' : '戻る'}</button>}
+      <div className="phead-row">
+        <span className="ptile"><Icon name={f.icon} size={26} /></span>
+        <div style={{ flex: 1 }}>
+          <h1>{title ?? f.label}</h1>
+          <p>{sub ?? f.desc}</p>
+        </div>
+        {right}
+      </div>
+    </header>
   )
 }
 

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ErrorBox, InstallHint, Loading, Steps, TabBar, Todo, useToast } from '../components/ui'
+import { ErrorBox, FEATURES, Icon, InstallHint, Loading, Steps, TabBar, Todo, useToast, type Feature } from '../components/ui'
 import { api, rpc } from '../lib/api'
 import { supabase } from '../lib/supabase'
 import { MyCollections } from './Collections'
@@ -19,6 +19,7 @@ export default function Home() {
     () => (me.canApprove ? api.requestsByStatus(['pending', 'approved', 'receipt_submitted']) : Promise.resolve([] as Req[])),
     [me.canApprove],
   )
+  const cols = useAsync(() => api.myCollections(me.id), [me.id])
   const nameOf = (id: string) => names.data?.find((n) => n.id === id)?.name ?? ''
   const myLoans = (loans.data ?? []).filter((l) => l.lender_id === me.id || l.borrower_id === me.id)
 
@@ -36,34 +37,62 @@ export default function Home() {
   const reqs = mine.data ?? []
   const open = reqs.filter((r) => OPEN.includes(r.status))
 
+  const openLoans = myLoans.filter((l) => !['settled', 'denied'].includes(l.status)).length
+  const toPay = (cols.data ?? []).filter((m) => m.collection && !m.collection.closed_at && m.status === 'unpaid').length
+  const pendingApprovals = (queue.data ?? []).filter((r) => r.status === 'pending' && r.applicant_id !== me.id).length
+  const tiles: { f: Feature; value: string; hot: boolean }[] = [
+    { f: FEATURES.requests, value: open.length ? `進行中 ${open.length}件` : '新しく申請する', hot: false },
+    { f: FEATURES.collect, value: toPay ? `払うもの ${toPay}件` : '払うものはなし', hot: toPay > 0 },
+    { f: FEATURES.loans, value: openLoans ? `未精算 ${openLoans}件` : '記録はなし', hot: false },
+  ]
+  if (me.isOfficer) tiles.push({ f: FEATURES.kaikei, value: me.canApprove ? (pendingApprovals ? `承認待ち ${pendingApprovals}件` : '承認待ちなし') : '残高・名簿など', hot: pendingApprovals > 0 })
+  const today = new Date()
+  const hour = today.getHours()
+  const hello = hour < 11 ? 'おはようございます' : hour < 18 ? 'こんにちは' : 'おつかれさまです'
+
   return (
     <>
       <div className="scr top">
-        <div className="ttl"><small>{me.name}さん</small><h1>ホーム</h1></div>
+        <header className="hello">
+          <div>
+            <small>{today.getMonth() + 1}月{today.getDate()}日（{'日月火水木金土'[today.getDay()]}）</small>
+            <h1>{hello}、<br className="mob-only" />{me.name.split(/\s/)[0]}さん</h1>
+          </div>
+          <span className="avatar" aria-hidden="true">{me.name.trim().slice(0, 1)}</span>
+        </header>
         {mine.error && <ErrorBox message={mine.error} onRetry={mine.reload} />}
         {me.canApprove && <TreasurerCards me={me.id} queue={queue.data ?? []} />}
         <MemberTodo reqs={reqs} loans={myLoans} me={me.id} nameOf={nameOf} loanAction={loanAction} quiet={me.canApprove} />
         <Link className="big" to="/apply">お金を申請する</Link>
+        <nav className={`ftiles n${tiles.length}`} aria-label="機能">
+          {tiles.map(({ f, value, hot }) => (
+            <Link key={f.to} to={f.to} className={`ftile a-${f.accent} ${hot ? 'hot' : ''}`}>
+              <span className="ptile"><Icon name={f.icon} /></span>
+              <b>{f.label}</b>
+              <small>{value}</small>
+            </Link>
+          ))}
+        </nav>
         <MyCollections memberId={me.id} />
         <InstallHint />
-        <h3>進行中の申請</h3>
-        {open.length === 0 && <p className="empty">進行中の申請はありません</p>}
-        {open.slice(0, 3).map((r) => (
-          <Link key={r.id} className="rq" to={`/r/${r.id}`}>
-            <div className="rqh"><span>{r.title}</span><b>{yen(given(r))}</b></div>
-            <Steps r={r} />
-          </Link>
-        ))}
-        {open.length > 3 && <Link className="lnk" to="/history">すべて見る</Link>}
-        <h3>個人間の貸し借り</h3>
-        <Link className="row" to="/loans">
-          <span>未精算</span>
-          <b>{myLoans.filter((l) => !['settled', 'denied'].includes(l.status)).length}件</b>
-        </Link>
-        <div style={{ marginTop: 28, paddingTop: 16, borderTop: '1px solid var(--line)' }}>
-          <p className="mute" style={{ margin: 0 }}>ログイン中：{me.email}</p>
-          <button className="ghost" onClick={() => supabase.auth.signOut()}>ログアウト</button>
-        </div>
+        {open.length > 0 && (
+          <>
+            <h3>進行中の申請</h3>
+            <div className="cardgrid">
+              {open.slice(0, 4).map((r) => (
+                <Link key={r.id} className="rq" to={`/r/${r.id}`}>
+                  <div className="rqh"><span>{r.title}</span><b>{yen(given(r))}</b></div>
+                  <Steps r={r} />
+                </Link>
+              ))}
+            </div>
+            {open.length > 4 && <Link className="lnk" to="/requests">すべて見る ›</Link>}
+          </>
+        )}
+        <footer className="acct">
+          <span>ログイン中：{me.email}</span>
+          <button className="lnk" onClick={() => supabase.auth.signOut()}>ログアウト</button>
+        </footer>
       </div>
       <TabBar />
     </>
@@ -79,11 +108,11 @@ function TreasurerCards({ me, queue }: { me: string; queue: Req[] }) {
         <small>会計担当</small>
         <h4>承認待ち {pending.length}件</h4>
         <p>{pending.length ? `最も古いのが${oldest ? oldest + '日前' : '今日'}` : '確認待ちの申請はありません'}</p>
-        {pending.length > 0 && <div className="btns"><Link className="b1" style={{ lineHeight: '44px', textDecoration: 'none' }} to="/admin?tab=queue">確認する</Link></div>}
+        {pending.length > 0 && <div className="btns"><Link className="b1" style={{ lineHeight: '44px', textDecoration: 'none' }} to="/kaikei/approvals">確認する</Link></div>}
       </section>
       <div className="mini">
-        <Link to="/admin?tab=cash"><b>{queue.filter((r) => r.status === 'approved').length}</b>現金渡し待ち</Link>
-        <Link to="/admin?tab=cash"><b>{queue.filter((r) => r.status === 'receipt_submitted').length}</b>精算待ち</Link>
+        <Link to="/kaikei/approvals?tab=cash"><b>{queue.filter((r) => r.status === 'approved').length}</b>現金渡し待ち</Link>
+        <Link to="/kaikei/approvals?tab=cash"><b>{queue.filter((r) => r.status === 'receipt_submitted').length}</b>精算待ち</Link>
       </div>
     </div>
   )

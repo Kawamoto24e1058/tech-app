@@ -1,39 +1,22 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { ErrorBox, Loading, ReasonAction, TabBar, useToast } from '../components/ui'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { ErrorBox, Loading, ReasonAction, useToast } from '../components/ui'
 import { api, rpc } from '../lib/api'
 import { daysAgo, daysUntil, given, md, settlementOf, STATUS_LABEL, toNum, todayISO, yen } from '../lib/format'
 import { downloadCsv, toCsv } from '../lib/csv'
 import { parseMemberLines } from '../lib/members'
-import { CollectionsTab } from './Collections'
 import { useAsync, useMe } from '../lib/hooks'
 import type { FundBalance, LedgerKind, Req, Role } from '../lib/types'
 
-const TABS = [['queue', '承認'], ['cash', '現金'], ['collect', '集金'], ['funds', '残高'], ['recon', '照合'], ['members', '名簿']] as const
-type Tab = (typeof TABS)[number][0]
 
+/** 旧URL（/admin?tab=...）を新しいページへ案内する */
 export default function Admin() {
-  const me = useMe()
-  const [params, setParams] = useSearchParams()
-  const tab = (params.get('tab') as Tab) || 'queue'
-  if (!me.isOfficer) return <><div className="scr top"><p className="empty">幹部だけが見られる画面です</p></div><TabBar /></>
-  return (
-    <>
-      <div className="scr top">
-        <div className="ttl"><h1>管理</h1></div>
-        <div className="seg">
-          {TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setParams({ tab: k }, { replace: true })}>{l}</button>)}
-        </div>
-        {tab === 'queue' && <Queue />}
-        {tab === 'cash' && <Cash />}
-        {tab === 'funds' && <Funds />}
-        {tab === 'recon' && <Recon />}
-        {tab === 'members' && <Members />}
-        {tab === 'collect' && <CollectionsTab />}
-      </div>
-      <TabBar />
-    </>
-  )
+  const [params] = useSearchParams()
+  const map: Record<string, string> = {
+    queue: '/kaikei/approvals', cash: '/kaikei/approvals?tab=cash', collect: '/collect', funds: '/kaikei/funds',
+    recon: '/kaikei/recon', members: '/kaikei/members',
+  }
+  return <Navigate to={map[params.get('tab') ?? ''] ?? '/kaikei'} replace />
 }
 
 function Row({ r, to, right, sub }: { r: Req; to: string; right?: string; sub?: ReactNode }) {
@@ -47,7 +30,7 @@ function Row({ r, to, right, sub }: { r: Req; to: string; right?: string; sub?: 
   )
 }
 
-function Queue() {
+export function Queue() {
   const me = useMe()
   const list = useAsync(() => api.requestsByStatus(['pending', 'returned']), [])
   if (list.error) return <ErrorBox message={list.error} onRetry={list.reload} />
@@ -76,7 +59,7 @@ function Queue() {
   )
 }
 
-function Cash() {
+export function Cash() {
   const me = useMe()
   const toast = useToast()
   const list = useAsync(() => api.requestsByStatus(['approved', 'handed', 'received', 'receipt_submitted', 'settled']), [])
@@ -123,7 +106,7 @@ const KIND_LABEL: Record<LedgerKind, string> = {
 }
 const PLUS: LedgerKind[] = ['income', 'release', 'adjust_plus', 'transfer_in']
 
-function Funds() {
+export function Funds() {
   const me = useMe()
   const toast = useToast()
   const balances = useAsync(() => api.balances(), [])
@@ -254,16 +237,41 @@ function Funds() {
   )
 }
 
-function Recon() {
+export function Recon() {
   const me = useMe()
   const toast = useToast()
   const book = useAsync(() => api.cashBook(), [])
   const hist = useAsync(() => api.reconciliations(), [])
   const [actual, setActual] = useState('')
-  const [busy, setBusy] = useState(false)
   if (book.error) return <ErrorBox message={book.error} onRetry={book.reload} />
   if (book.data === undefined) return <Loading />
   const diff = actual ? toNum(actual) - book.data : null
+  return (
+    <>
+      <p className="mute" style={{ marginTop: 14 }}>帳簿上の金庫残高</p>
+      <p className="amt">{yen(book.data)}</p>
+      {me.canApprove && (
+        <>
+          <label className="fld"><span>金庫の実際の額</span><input inputMode="numeric" value={actual} onChange={(e) => setActual(e.target.value)} placeholder="数えた金額" /></label>
+          {diff !== null && <p className="note" style={{ color: diff ? 'var(--warn)' : 'var(--ok)' }}>{diff === 0 ? '差額はありません' : `差額 ${diff > 0 ? '+' : '−'}${yen(Math.abs(diff))}（${diff > 0 ? '金庫が多い' : '金庫が少ない'}）`}</p>}
+          <button className="big" disabled={!actual} onClick={async () => {
+            try { await rpc('record_reconciliation', { p_actual: toNum(actual) }); toast('照合を記録しました'); setActual(''); hist.reload() } catch (e) { toast((e as Error).message) }
+          }}>照合を記録する</button>
+        </>
+      )}
+      {(hist.data ?? []).length > 0 && <h3>これまでの照合</h3>}
+      {(hist.data ?? []).map((h) => {
+        const d = h.actual_amount - h.book_amount
+        return <div className="lr" key={h.id}><span>{md(h.created_at)}</span><span>帳簿 {yen(h.book_amount)}</span><b style={{ color: d ? 'var(--warn)' : undefined }}>{d === 0 ? '差額なし' : `${d > 0 ? '+' : '−'}${yen(Math.abs(d))}`}</b></div>
+      })}
+    </>
+  )
+}
+
+
+export function ExportData() {
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
   const stamp = todayISO()
   const exportCsv = async (kind: 'requests' | 'ledger' | 'cash' | 'loans') => {
     setBusy(true)
@@ -309,29 +317,12 @@ function Recon() {
   }
   return (
     <>
-      <p className="mute" style={{ marginTop: 14 }}>帳簿上の金庫残高</p>
-      <p className="amt">{yen(book.data)}</p>
-      {me.canApprove && (
-        <>
-          <label className="fld"><span>金庫の実際の額</span><input inputMode="numeric" value={actual} onChange={(e) => setActual(e.target.value)} placeholder="数えた金額" /></label>
-          {diff !== null && <p className="note" style={{ color: diff ? 'var(--warn)' : 'var(--ok)' }}>{diff === 0 ? '差額はありません' : `差額 ${diff > 0 ? '+' : '−'}${yen(Math.abs(diff))}（${diff > 0 ? '金庫が多い' : '金庫が少ない'}）`}</p>}
-          <button className="big" disabled={!actual} onClick={async () => {
-            try { await rpc('record_reconciliation', { p_actual: toNum(actual) }); toast('照合を記録しました'); setActual(''); hist.reload() } catch (e) { toast((e as Error).message) }
-          }}>照合を記録する</button>
-        </>
-      )}
-      {(hist.data ?? []).length > 0 && <h3>これまでの照合</h3>}
-      {(hist.data ?? []).map((h) => {
-        const d = h.actual_amount - h.book_amount
-        return <div className="lr" key={h.id}><span>{md(h.created_at)}</span><span>帳簿 {yen(h.book_amount)}</span><b style={{ color: d ? 'var(--warn)' : undefined }}>{d === 0 ? '差額なし' : `${d > 0 ? '+' : '−'}${yen(Math.abs(d))}`}</b></div>
-      })}
-      <h3>データの書き出し（CSV）</h3>
-      <p className="note" style={{ marginTop: 0 }}>Excelやスプレッドシートで開けます。学校への報告や、月に1回の控えの保存に使ってください。ファイル名は tech-kaikei_（requests＝申請一覧／ledger＝資金の台帳／cash＝金庫の出納／loans＝貸し借り）_日付.csv です。</p>
-      <div className="two">
-        <button className="ghost" disabled={busy} onClick={() => exportCsv('requests')}>申請一覧</button>
-        <button className="ghost" disabled={busy} onClick={() => exportCsv('ledger')}>資金の台帳</button>
-        <button className="ghost" disabled={busy} onClick={() => exportCsv('cash')}>金庫の出納</button>
-        <button className="ghost" disabled={busy} onClick={() => exportCsv('loans')}>個人間の貸し借り</button>
+      <p className="note">Excelやスプレッドシートで開けます。学校への報告や、月に1回の控えの保存に使ってください。ファイル名は tech-kaikei_（requests＝申請一覧／ledger＝資金の台帳／cash＝金庫の出納／loans＝貸し借り）_日付.csv です。</p>
+      <div className="tiles">
+        <button className="tile" disabled={busy} onClick={() => exportCsv('requests')}><b>申請一覧</b><span>全員の申請と精算の結果</span></button>
+        <button className="tile" disabled={busy} onClick={() => exportCsv('ledger')}><b>資金の台帳</b><span>入金・予約・支出のすべての記録</span></button>
+        <button className="tile" disabled={busy} onClick={() => exportCsv('cash')}><b>金庫の出納</b><span>金庫の現金の出入りと残高</span></button>
+        <button className="tile" disabled={busy} onClick={() => exportCsv('loans')}><b>個人間の貸し借り</b><span>部員同士の記録</span></button>
       </div>
     </>
   )
@@ -339,11 +330,10 @@ function Recon() {
 
 const ROLE_LABEL: Record<Role, string> = { officer: '幹部', treasurer: '会計担当', president: '部長' }
 
-function Members() {
+export function Members() {
   const me = useMe()
   const toast = useToast()
   const list = useAsync(() => api.members(), [])
-  const settings = useAsync(() => api.settings(), [])
   const [nm, setNm] = useState({ name: '', email: '', grade: '' })
   const [edit, setEdit] = useState<{ id: string; name: string; grade: string } | null>(null)
   const [bulk, setBulk] = useState('')
@@ -421,9 +411,19 @@ function Members() {
           </div>
         </div>
       ))}
-      {settings.data && (
-        <details style={{ marginTop: 12 }}>
-          <summary>設定</summary>
+    </>
+  )
+}
+
+export function Settings() {
+  const me = useMe()
+  const toast = useToast()
+  const settings = useAsync(() => api.settings(), [])
+  return (
+    <>
+      {settings.error && <ErrorBox message={settings.error} onRetry={settings.reload} />}
+      {!settings.data ? <Loading /> : (
+        <div className="panel">
           {([['receipt_due_days', '領収書の提出期限（現金を受け取ってから・日）'], ['undo_minutes', '承認を取り消せる時間（分）'], ['handover_code_seconds', '受け渡しコードの有効時間（秒）'], ['stale_days', '承認待ちを通知するまでの日数']] as const).map(([k, label]) => (
             <label className="fld" key={k}><span>{label}</span>
               <input inputMode="numeric" defaultValue={settings.data![k]} disabled={!me.canApprove}
@@ -432,8 +432,9 @@ function Members() {
                   if (v > 0 && v !== settings.data![k]) { try { await api.saveSetting(k, v); toast('保存しました'); settings.reload() } catch (err) { toast((err as Error).message) } }
                 }} /></label>
           ))}
-        </details>
+        </div>
       )}
+      {!me.canApprove && <p className="note">設定の変更は会計担当と部長だけができます。</p>}
     </>
   )
 }

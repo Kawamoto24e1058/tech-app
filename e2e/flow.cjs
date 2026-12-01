@@ -52,7 +52,7 @@ const shot = (p, n) => p.screenshot({ path: `${OUT}/${n}.png` })
   }
   await T.locator('.fund .amt', { hasText: '¥80,000' }).waitFor(); log('入金を記録→残高に反映')
 
-  const A = await as(browser, 'a'); await A.goto(BASE); await A.getByText('山田 葵さん').waitFor(); await shot(A, '01-home')
+  const A = await as(browser, 'a'); await A.goto(BASE); await A.getByText('お金を申請する').waitFor(); await shot(A, '01-home')
   await A.getByText('お金を申請する').click(); await A.getByText('もう買った').click(); await A.getByText('部の活動').click()
   const t0 = Date.now()
   await A.locator('input[type=file]').nth(1).setInputFiles(TMP + '/receipt.png')
@@ -131,9 +131,9 @@ const shot = (p, n) => p.screenshot({ path: `${OUT}/${n}.png` })
   await T.getByRole('button', { name: '承認を取り消す' }).last().click(); await T.getByText('理由つきで差し戻しました').waitFor()
   await A.goto(BASE); await A.getByText('理由：見積もりを取り直してほしい').waitFor(); log('承認を取り消し→部員に差し戻しとして届く')
   // CSVの書き出し
-  await T.goto(BASE + '/admin?tab=recon')
+  await T.goto(BASE + '/kaikei/export')
   for (const [btn, word] of [['申請一覧', 'Raspberry Pi 5'], ['資金の台帳', '入金取消'], ['金庫の出納', '残高']]) {
-    const [dl] = await Promise.all([T.waitForEvent('download'), T.getByRole('button', { name: btn }).click()])
+    const [dl] = await Promise.all([T.waitForEvent('download'), T.getByRole('button', { name: new RegExp('^' + btn) }).click()])
     const text = fs.readFileSync(await dl.path(), 'utf8')
     if (!text.startsWith('﻿') || !text.includes(word)) throw new Error(`CSV ${btn} の中身が想定と違う`)
     log(`CSV書き出し：${dl.suggestedFilename()}（${text.split('\r\n').length - 1}行）`)

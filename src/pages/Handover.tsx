@@ -38,7 +38,7 @@ export default function Handover() {
     setBusy(true); setMsg('')
     try {
       const res = await rpc<string>('hand_cash', { p_id: r.id, p_code: code, p_original_received: original })
-      if (res === 'ok') { toast('渡した記録をしました。部員の受け取り確認を待っています'); nav('/admin?tab=cash', { replace: true }) }
+      if (res === 'ok') { toast('渡した記録をしました。部員の受け取り確認を待っています'); nav('/kaikei/approvals?tab=cash', { replace: true }) }
       else { setMsg(RESULT[res] ?? res); setCode(''); setScanning(true) }
     } catch (e) { setMsg((e as Error).message) } finally { setBusy(false) }
   }

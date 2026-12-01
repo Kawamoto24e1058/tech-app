@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ErrorBox, Header, Loading, useToast } from '../components/ui'
+import { ErrorBox, FEATURES, Header, Loading, PageHead, TabBar, useToast } from '../components/ui'
 import { api, rpc } from '../lib/api'
 import { downloadCsv, toCsv } from '../lib/csv'
 import { daysUntil, md, toNum, todayISO, yen } from '../lib/format'
@@ -113,7 +113,7 @@ export function CollectionsTab() {
         p_entries: entries.map((e) => ({ member_id: e.member_id, guest_name: e.guest_name, amount: e.amount, category: e.category })),
       })
       toast('集金を作りました')
-      nav(`/admin/collect/${id}`)
+      nav(`/collect/${id}`)
     } catch (e) { toast((e as Error).message) } finally { setBusy(false) }
   }
   const open = list.data.filter((c) => !c.closed_at)
@@ -121,7 +121,7 @@ export function CollectionsTab() {
   const card = (c: Collection) => {
     const s = summary(c)
     return (
-      <Link key={c.id} className="rq" to={`/admin/collect/${c.id}`}>
+      <Link key={c.id} className="rq" to={`/collect/${c.id}`}>
         <div className="rqh"><span>{c.title}</span><b>{yen(s.collected)}／{yen(s.expected)}</b></div>
         <div className="bar" style={{ margin: '10px 0 6px' }}><i className="av" style={{ width: `${s.target ? (s.paid / s.target) * 100 : 0}%` }} /></div>
         <p className="nx" style={{ margin: 0 }}>{s.paid}/{s.target}人{s.reported ? `・確認待ち ${s.reported}人` : ''}{c.due && !c.closed_at ? `・期限 ${md(c.due)}` : ''}{c.closed_at ? '・締め済み' : ''}</p>
@@ -206,8 +206,8 @@ export function CollectionDetail() {
   const nameOf = (m: CollectionMember) => m.member?.name ?? m.guest_name ?? ''
   const sorted = useMemo(() => [...(col.data?.collection_members ?? [])]
     .sort((a, b) => Number(Boolean(a.guest_name)) - Number(Boolean(b.guest_name)) || nameOf(a).localeCompare(nameOf(b), 'ja')), [col.data])
-  if (col.error) return <><Header title="集金" back="/admin?tab=collect" /><div className="scr"><ErrorBox message={col.error} onRetry={col.reload} /></div></>
-  if (!col.data) return <><Header title="集金" back="/admin?tab=collect" /><Loading /></>
+  if (col.error) return <><Header title="集金" back="/collect" /><div className="scr"><ErrorBox message={col.error} onRetry={col.reload} /></div></>
+  if (!col.data) return <><Header title="集金" back="/collect" /><Loading /></>
   const c = col.data
   const s = summary(c)
   const spent = (c.collection_spends ?? []).reduce((t, x) => t + x.amount, 0)
@@ -287,7 +287,7 @@ export function CollectionDetail() {
     run('add_collection_entries', { p_id: c.id, p_entries: entries }, msg)
   return (
     <>
-      <Header title="集金" back="/admin?tab=collect" />
+      <Header title="集金" back="/collect" />
       <div className="scr flow">
         <p className="kind">{priceRule}{c.due ? `・期限 ${md(c.due)}${!closed && daysUntil(c.due) < 0 ? '（過ぎています）' : ''}` : ''}{closed ? '・締め済み' : ''}</p>
         <h2 className="item">{c.title}</h2>
@@ -365,21 +365,21 @@ export function CollectionDetail() {
 }
 
 /** 部員のホームに出す、自分の支払い */
-export function MyCollections({ memberId }: { memberId: string }) {
+export function MyCollections({ memberId, empty, heading = true }: { memberId: string; empty?: ReactNode; heading?: boolean }) {
   const toast = useToast()
   const mine = useAsync(() => api.myCollections(memberId), [memberId])
   const [busy, setBusy] = useState(false)
   const selfDeclined = (m: { status: string; exempt_reason: string | null }) => m.status === 'exempt' && m.exempt_reason === '不参加（本人の回答）'
   const items = (mine.data ?? []).filter((m) => m.collection && !m.collection.closed_at
     && (m.status === 'unpaid' || m.status === 'reported' || (m.collection.rsvp && selfDeclined(m))))
-  if (items.length === 0) return null
+  if (items.length === 0) return <>{empty ?? null}</>
   const call = async (fn: string, args: Record<string, unknown>, msg: string) => {
     setBusy(true)
     try { await rpc(fn, args); toast(msg); mine.reload() } catch (e) { toast((e as Error).message) } finally { setBusy(false) }
   }
   return (
     <>
-      <h3>集金</h3>
+      {heading && <h3>集金</h3>}
       {items.map((m) => {
         const c = m.collection!
         const left = c.due ? daysUntil(c.due) : null
@@ -387,7 +387,7 @@ export function MyCollections({ memberId }: { memberId: string }) {
         const ask = c.rsvp && m.status === 'unpaid' && m.attending == null
         const label = declined ? '不参加と回答済み' : ask ? '出欠を教えてください' : m.status === 'reported' ? '会計担当の確認待ち' : '払ってください'
         return (
-          <section key={m.collection_id} className={`todo ${m.status === 'reported' || declined ? 'calm' : left != null && left <= 2 ? 'warn' : ''}`} style={{ marginBottom: 10 }}>
+          <section key={m.collection_id} className={`todo a-green ${m.status === 'reported' || declined ? 'calm' : left != null && left <= 2 ? 'warn' : 'feature'}`} style={{ marginBottom: 10 }}>
             <small>{label}</small>
             <h4>{c.title}　{yen(m.amount)}</h4>
             <p>{c.due ? (left! < 0 ? `期限を${-left!}日過ぎています` : `期限 ${md(c.due)}（あと${left}日）`) : '期限なし'}{c.note ? `・${c.note}` : ''}</p>
@@ -409,6 +409,32 @@ export function MyCollections({ memberId }: { memberId: string }) {
           </section>
         )
       })}
+    </>
+  )
+}
+
+/** 集金のページ：自分の支払い。幹部は集金の作成と管理も */
+export function CollectPage() {
+  const me = useMe()
+  const mine = useAsync(() => api.myCollections(me.id), [me.id])
+  const history = (mine.data ?? []).filter((m) => m.collection && (m.status === 'paid' || m.collection.closed_at))
+  return (
+    <>
+      <div className="scr top">
+        <PageHead f={FEATURES.collect} sub={me.isOfficer ? '参加費などの集金を作り、誰が払ったかを記録します' : '払う必要のある参加費などが表示されます'} />
+        <MyCollections memberId={me.id} heading={false} empty={<p className="empty">いま払うものはありません</p>} />
+        {me.isOfficer && <><h3 style={{ marginTop: 28 }}>集金の管理（幹部）</h3><CollectionsTab /></>}
+        {history.length > 0 && (
+          <details style={{ marginTop: 16 }}>
+            <summary>自分の支払いの履歴（{history.length}）</summary>
+            {history.map((m) => (
+              <div key={m.id} className="li"><span>{m.collection!.title}</span><b>{yen(m.amount)}</b>
+                <small>{m.paid_at ? md(m.paid_at) : ''}</small><small className="stale">{COLLECT_LABEL[m.status]}</small></div>
+            ))}
+          </details>
+        )}
+      </div>
+      <TabBar />
     </>
   )
 }

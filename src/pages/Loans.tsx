@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ErrorBox, Loading, TabBar, useToast } from '../components/ui'
+import { ErrorBox, FEATURES, Loading, PageHead, TabBar, useToast } from '../components/ui'
 import { api, rpc } from '../lib/api'
 import { daysAgo, toNum, yen } from '../lib/format'
 import { useAsync, useMe } from '../lib/hooks'
@@ -55,7 +55,7 @@ export default function Loans() {
   return (
     <>
       <div className="scr top">
-        <div className="ttl"><h1>貸し借り</h1></div>
+        <PageHead f={FEATURES.loans} sub="部員どうしで立て替えたお金を記録します。相手が確認すると成立します" />
         <Link className="big" to="/loans/new">貸したお金を記録する</Link>
         {loans.error && <ErrorBox message={loans.error} onRetry={loans.reload} />}
         {loans.loading && !loans.data && <Loading />}

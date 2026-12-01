@@ -27,7 +27,7 @@ export default function Settle() {
     try {
       await rpc('settle_request', { p_id: r.id, p_original_received: original })
       toast('精算を完了しました')
-      nav('/admin?tab=cash', { replace: true })
+      nav('/kaikei/approvals?tab=cash', { replace: true })
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (

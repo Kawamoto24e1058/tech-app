@@ -54,7 +54,7 @@ export default function Review() {
       toast(`承認しました（${yen(r.amount_requested)}）`, async () => {
         try { await rpc('undo_approval', { p_id: r.id }); toast('承認を取り消しました') } catch (e) { toast((e as Error).message) }
       })
-      nav('/admin?tab=queue', { replace: true })
+      nav('/kaikei/approvals', { replace: true })
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   const decide = async () => {
@@ -62,7 +62,7 @@ export default function Review() {
     try {
       await rpc('decide_request', { p_id: r.id, p_status: ask, p_reason: reason })
       toast(ask === 'returned' ? '差し戻しました' : '却下しました')
-      nav('/admin?tab=queue', { replace: true })
+      nav('/kaikei/approvals', { replace: true })
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
 
