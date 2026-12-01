@@ -20,7 +20,7 @@ export default function Home() {
     [me.canApprove],
   )
   const cols = useAsync(() => api.myCollections(me.id), [me.id])
-  const nameOf = (id: string) => names.data?.find((n) => n.id === id)?.name ?? ''
+  const nameOf = (id: string | null) => names.data?.find((n) => n.id === id)?.name ?? ''
   const myLoans = (loans.data ?? []).filter((l) => l.lender_id === me.id || l.borrower_id === me.id)
 
   const loanAction = async (fn: string, l: Loan, extra: Record<string, unknown>, msg: string) => {
@@ -112,7 +112,7 @@ function TreasurerCards({ me, queue }: { me: string; queue: Req[] }) {
 type LoanAction = (fn: string, l: Loan, extra: Record<string, unknown>, msg: string) => void
 
 function MemberTodo({ reqs, loans, me, nameOf, loanAction, quiet }: {
-  reqs: Req[]; loans: Loan[]; me: string; nameOf: (id: string) => string; loanAction: LoanAction; quiet: boolean
+  reqs: Req[]; loans: Loan[]; me: string; nameOf: (id: string | null) => string; loanAction: LoanAction; quiet: boolean
 }) {
   const toConfirm = loans.find((l) => l.borrower_id === me && l.status === 'proposed')
   if (toConfirm) {

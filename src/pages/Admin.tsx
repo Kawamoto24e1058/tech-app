@@ -303,9 +303,9 @@ export function ExportData() {
       }
       if (kind === 'loans') {
         const [rows, names] = await Promise.all([api.loans(), api.memberNames()])
-        const n = (id: string) => names.find((x) => x.id === id)?.name ?? ''
+        const n = (id: string | null, ext: string | null) => (id ? names.find((x) => x.id === id)?.name ?? '' : `${ext ?? ''}（外部）`)
         downloadCsv(`tech-kaikei_loans_${stamp}.csv`, toCsv(['登録日', '貸した人', '借りた人', '金額', 'メモ', '状態'],
-          rows.map((l) => [l.created_at.slice(0, 10), n(l.lender_id), n(l.borrower_id), l.amount, l.note,
+          rows.map((l) => [l.created_at.slice(0, 10), n(l.lender_id, l.counterparty), n(l.borrower_id, l.counterparty), l.amount, l.note,
             ({ proposed: '確認待ち', approved: '未精算', denied: '取り消し', repay_claimed: '返済確認待ち', settled: '精算済み' } as const)[l.status]])))
       }
       toast('書き出しました')
@@ -361,14 +361,22 @@ export function Members() {
         return (
           <details>
             <summary>まとめて追加</summary>
-            <p className="note">1行に1人、「名前, メール, 学年」の順で貼り付けます（学年は省略可）。スプレッドシートから2〜3列をコピーして貼っても大丈夫です。メールは本人がログインに使うGoogleアカウントにしてください。</p>
+            <p className="note">大学に出す名簿（Excel）から、部員の行をそのままコピーして貼れます。<b>学籍番号から大学のメール（学籍番号@andrew.ac.jp）と回生を自動で作ります</b>。電話番号・フリガナは読み飛ばし、保存しません。<br />大学以外のGoogleアカウントでログインする人は「名前, メール, 学年」の形で1行ずつ書いてください。</p>
             <label className="fld"><span>名簿</span>
-              <textarea rows={6} value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder={'山田 葵, 25j0001@andrew.ac.jp, 1年\n田中 陽菜, 25j0002@andrew.ac.jp, 1年'} /></label>
+              <textarea rows={6} value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder={'1\t部長\t山田 葵\tヤマダ アオイ\t25J0001\t090-…\n田中 陽菜 25J0002\n佐藤 健, sato@gmail.com, 2回生'} /></label>
             {bulk.trim() && (
               <div className="note">
                 <b>{parsed.ok.length}人</b>を追加します。
                 {parsed.duplicates.length > 0 && <>登録済み・重複の {parsed.duplicates.length}件は飛ばします。</>}
                 {parsed.errors.map((e) => <div key={e.line} className="err">{e.line}行目：{e.reason}（{e.text}）</div>)}
+              </div>
+            )}
+            {parsed.ok.length > 0 && (
+              <div className="preview">
+                <table>
+                  <thead><tr><th>名前</th><th>メール</th><th>学年</th></tr></thead>
+                  <tbody>{parsed.ok.map((m) => <tr key={m.email}><td>{m.name}</td><td>{m.email}</td><td>{m.grade ?? '—'}</td></tr>)}</tbody>
+                </table>
               </div>
             )}
             <button className="big" disabled={parsed.ok.length === 0 || parsed.errors.length > 0} onClick={() =>

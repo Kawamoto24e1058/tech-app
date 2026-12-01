@@ -46,7 +46,7 @@ export type Fund = { id: string; name: string; kind: 'club_fee' | 'subsidy'; fis
 export type Category = { id: string; name: string; subsidy_eligible: boolean; sort: number }
 export type LoanStatus = 'proposed' | 'approved' | 'denied' | 'repay_claimed' | 'settled'
 export type Loan = {
-  id: string; lender_id: string; borrower_id: string; amount: number
+  id: string; lender_id: string | null; borrower_id: string | null; counterparty: string | null; amount: number
   note: string | null; status: LoanStatus; created_at: string
 }
 export type MemberRow = {

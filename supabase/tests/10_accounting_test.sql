@@ -224,6 +224,22 @@ insert into public.members (user_id, email, name) values ('00000000-0000-0000-00
 reset role; select tst.login('c@ex.jp'); set role authenticated;
 select tst.ok((select count(*) from public.personal_debts) = 0, '関係ない部員には見えない');
 
+\echo '--- 名簿にいない人との貸し借り'
+:as_a
+select tst.err($$select public.create_external_loan('lend', '  ', 1000, null, true)$$, '%相手の名前%', '外部の相手は名前が必要');
+select tst.put('ext_lend', public.create_external_loan('lend', 'OB 佐々木さん', 3000, '機材代', true));
+select tst.ok((select status from public.personal_debts where id = tst.id('ext_lend')) = 'approved', '外部への貸しは確認なしで成立');
+select tst.put('ext_borrow', public.create_external_loan('borrow', '軽音部 部長', 2000, null, true));
+select public.confirm_repaid(tst.id('ext_borrow'));
+select tst.ok((select status from public.personal_debts where id = tst.id('ext_borrow')) = 'settled', '外部から借りた分は自分で返済済みにできる');
+select public.cancel_external_loan(tst.id('ext_lend'));
+select tst.ok((select status from public.personal_debts where id = tst.id('ext_lend')) = 'denied', '外部との記録は本人が取り消せる');
+select tst.err(format($$select public.cancel_external_loan(%L)$$, tst.id('loan')), '%取り消せる%', '部員どうしの記録は片方だけで取り消せない');
+:as_b
+select tst.ok((select count(*) from public.personal_debts where counterparty is not null) = 0, '他の部員には外部との記録も見えない');
+reset role;
+select tst.err($$insert into public.personal_debts (lender_id, amount, consented_at) select id, 100, now() from public.members limit 1$$, '%one_side_member%', '相手のない記録は作れない');
+
 \echo '--- 記録の訂正・調整'
 :as_treasurer
 create temp table bal0 as select id, available, income from public.fund_balances;

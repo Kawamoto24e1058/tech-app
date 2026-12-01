@@ -415,3 +415,7 @@ h1,h2,h4,.q,.amt,.huge,.shown,.mc-amt,.ftile b,.hubcard strong,.stats b,.big,.b1
 .choice.ic .ptile{display:grid;color:var(--ac);background:var(--ac-soft);width:48px;height:48px;border-radius:16px}
 .choice.ic .choice-t b{color:var(--ink)}
 .choice.ic .chev{display:block}
+.preview{max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:14px;margin:10px 0;background:var(--card)}
+.preview table{width:100%;border-collapse:collapse;font-size:13px}
+.preview th,.preview td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.preview th{position:sticky;top:0;background:var(--soft);color:var(--mute);font-weight:700}
